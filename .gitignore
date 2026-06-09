@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs & caches
+dist/
+.turbo/
+.wrangler/
+*.tsbuildinfo
+
+# Test & coverage reports
+test-results/
+playwright-report/
+blob-report/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+*.sqlite*
+
+# Signing keys & certificates (never commit)
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+agconnect-services.json
+
+# Native mobile / desktop build artifacts
+apps/desktop-tauri/src-tauri/target/
+apps/mobile-capacitor/android/app/build/
+apps/mobile-capacitor/android/.gradle/
+apps/mobile-capacitor/ios/App/Pods/
+
+# Logs & OS files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
