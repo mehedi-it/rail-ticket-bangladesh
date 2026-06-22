@@ -1,0 +1,16 @@
+{
+  "name": "@rail-bd/db-schema",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.39.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}
