@@ -1,0 +1,28 @@
+{
+  "name": "@rail-bd/edge-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@rail-bd/core-rules": "workspace:*",
+    "@rail-bd/db-schema": "workspace:*",
+    "@rail-bd/identity": "workspace:*",
+    "@rail-bd/payments": "workspace:*",
+    "@rail-bd/ticket-crypto": "workspace:*",
+    "hono": "^4.7.2",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250224.0",
+    "@types/qrcode": "^1.5.6",
+    "typescript": "^5.8.2",
+    "wrangler": "^3.114.0"
+  }
+}
