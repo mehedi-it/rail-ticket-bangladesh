@@ -1,0 +1,17 @@
+{
+  "name": "Rail Ticket Bangladesh — Open-Source Demo",
+  "short_name": "Rail BD Demo",
+  "description": "ওপেন-সোর্স ডেমো প্রকল্প — প্রকৃত টিকিট বা লেনদেন নয় / Open-source demo — not a real ticket or transaction.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#006A4E",
+  "icons": [
+    {
+      "src": "/media/branding/bd-railway-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

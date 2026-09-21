@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+      <rect width="800" height="450" fill="#0C4A6E"/>
+      <!-- Ocean Horizon -->
+      <path d="M0 260 Q200 240 400 255 T800 250 L800 450 L0 450 Z" fill="#0284C7"/>
+      <path d="M0 320 Q200 305 400 315 T800 310 L800 450 L0 450 Z" fill="#0369A1"/>
+      <!-- Sandy Shore -->
+      <polygon points="0,380 800,340 800,450 0,450" fill="#FDE047" opacity="0.6"/>
+      <!-- Iconic Oyster Shape Roof Architecture -->
+      <path d="M220 220 Q400 120 580 220 Q400 170 220 220 Z" fill="#FFFFFF" stroke="#006A4E" stroke-width="4"/>
+      <path d="M260 220 Q400 150 540 220" fill="none" stroke="#D97706" stroke-width="3"/>
+      <!-- Coastal Rail Track & Train -->
+      <line x1="0" y1="390" x2="800" y2="390" stroke="#E2E8F0" stroke-width="5"/>
+      <rect x="250" y="340" width="300" height="45" rx="5" fill="#006A4E"/>
+      <rect x="250" y="360" width="300" height="10" fill="#DC2626"/>
+      <!-- Windows -->
+      <rect x="270" y="346" width="25" height="10" rx="2" fill="#BAE6FD"/>
+      <rect x="310" y="346" width="25" height="10" rx="2" fill="#BAE6FD"/>
+      <rect x="350" y="346" width="25" height="10" rx="2" fill="#BAE6FD"/>
+      <rect x="390" y="346" width="25" height="10" rx="2" fill="#BAE6FD"/>
+      <rect x="430" y="346" width="25" height="10" rx="2" fill="#BAE6FD"/>
+      <rect x="470" y="346" width="25" height="10" rx="2" fill="#BAE6FD"/>
+      <!-- Title Card -->
+      <rect x="50" y="40" width="460" height="95" rx="8" fill="#003828" fill-opacity="0.85" stroke="#D97706" stroke-width="2"/>
+      <text x="70" y="75" font-family="'PT Serif', serif" font-size="22" font-weight="bold" fill="#FFFFFF">COX'S BAZAR EXPRESS (813/814)</text>
+      <text x="70" y="105" font-family="'Noto Serif Bengali', serif" font-size="16" font-weight="600" fill="#FEF08A">কক্সবাজার এক্সপ্রেস • সমুদ্রের কোলে সরাসরি রেলভ্রমণ</text>
+    </svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 50" width="120" height="50">
+      <rect width="120" height="50" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+      <circle cx="28" cy="25" r="14" fill="#005B94"/>
+      <circle cx="28" cy="25" r="7" fill="#FDCB00"/>
+      <text x="48" y="32" font-family="'PT Sans', sans-serif" font-size="18" font-weight="bold" fill="#005B94">upay</text>
+    </svg>

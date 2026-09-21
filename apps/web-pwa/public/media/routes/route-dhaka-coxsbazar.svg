@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+      <rect width="400" height="240" fill="#0369A1"/>
+      <path d="M0 150 Q120 120 240 145 T400 135 L400 240 L0 240 Z" fill="#0284C7"/>
+      <text x="25" y="50" font-family="'PT Serif', serif" font-size="20" font-weight="bold" fill="#FFFFFF">DHAKA ⇌ COX'S BAZAR</text>
+      <text x="25" y="78" font-family="'Noto Serif Bengali', serif" font-size="16" font-weight="600" fill="#FDE047">ঢাকা ⇌ কক্সবাজার</text>
+      <text x="25" y="110" font-family="'PT Sans', sans-serif" font-size="13" fill="#E2E8F0">535 km • Cox's Bazar, Parjatak Express</text>
+      <rect x="25" y="180" width="120" height="32" rx="6" fill="#006A4E"/>
+      <text x="85" y="201" font-family="'PT Sans', sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Book from ৳695</text>
+    </svg>
