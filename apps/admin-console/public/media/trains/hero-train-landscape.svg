@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E6F4F1"/>
+      <stop offset="65%" stop-color="#F0F9FF"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <linearGradient id="hill1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#6EE7B7"/>
+    </linearGradient>
+    <linearGradient id="trainBody" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#006A4E"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="20" fill="url(#sky)"/>
+  <circle cx="110" cy="86" r="36" fill="#FDE68A" opacity="0.75"/>
+  <path d="M0 250 Q160 190 340 235 T640 215 L640 360 L0 360 Z" fill="url(#hill1)" opacity="0.6"/>
+  <path d="M0 285 Q210 245 430 275 T640 260 L640 360 L0 360 Z" fill="#10B981" opacity="0.35"/>
+  <!-- Railway Bridge & Track -->
+  <rect x="0" y="295" width="640" height="12" fill="#374151"/>
+  <rect x="0" y="307" width="640" height="53" fill="#065F46" opacity="0.22"/>
+  <g stroke="#9CA3AF" stroke-width="3">
+    <line x1="20" y1="307" x2="20" y2="360"/>
+    <line x1="100" y1="307" x2="100" y2="360"/>
+    <line x1="180" y1="307" x2="180" y2="360"/>
+    <line x1="260" y1="307" x2="260" y2="360"/>
+    <line x1="340" y1="307" x2="340" y2="360"/>
+    <line x1="420" y1="307" x2="420" y2="360"/>
+    <line x1="500" y1="307" x2="500" y2="360"/>
+    <line x1="580" y1="307" x2="580" y2="360"/>
+  </g>
+  <!-- Speeding Passenger Train -->
+  <g transform="translate(20, 212)">
+    <!-- Coach 1 -->
+    <rect x="0" y="12" width="165" height="66" rx="8" fill="url(#trainBody)"/>
+    <rect x="0" y="54" width="165" height="8" fill="#D97706"/>
+    <rect x="14" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="48" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="82" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="116" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <!-- Coach 2 -->
+    <rect x="173" y="12" width="165" height="66" rx="8" fill="url(#trainBody)"/>
+    <rect x="173" y="54" width="165" height="8" fill="#D97706"/>
+    <rect x="187" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="221" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="255" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="289" y="24" width="24" height="20" rx="4" fill="#ECFDF5"/>
+    <!-- Locomotive Nose -->
+    <path d="M346 12 L475 12 Q515 12 532 52 L536 78 L346 78 Z" fill="url(#trainBody)"/>
+    <path d="M346 54 L533 54 L535 62 L346 62 Z" fill="#D97706"/>
+    <path d="M460 22 L498 22 Q512 22 520 44 L460 44 Z" fill="#E0F2FE"/>
+    <rect x="364" y="24" width="28" height="20" rx="4" fill="#ECFDF5"/>
+    <rect x="404" y="24" width="28" height="20" rx="4" fill="#ECFDF5"/>
+    <circle cx="526" cy="68" r="5" fill="#FEF08A"/>
+    <!-- Wheels -->
+    <circle cx="32" cy="80" r="8" fill="#1F2937"/>
+    <circle cx="132" cy="80" r="8" fill="#1F2937"/>
+    <circle cx="205" cy="80" r="8" fill="#1F2937"/>
+    <circle cx="305" cy="80" r="8" fill="#1F2937"/>
+    <circle cx="385" cy="80" r="8" fill="#1F2937"/>
+    <circle cx="485" cy="80" r="8" fill="#1F2937"/>
+  </g>
+  <!-- Decorative Leaves -->
+  <path d="M565 340 Q585 310 610 318 Q595 342 565 340 Z" fill="#006A4E" opacity="0.7"/>
+  <path d="M590 345 Q605 322 628 330 Q614 350 590 345 Z" fill="#059669" opacity="0.8"/>
+</svg>

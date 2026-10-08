@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600">
+      <defs>
+        <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0284C7"/>
+          <stop offset="50%" stop-color="#38BDF8"/>
+          <stop offset="85%" stop-color="#BAE6FD"/>
+          <stop offset="100%" stop-color="#F8FAFC"/>
+        </linearGradient>
+        <linearGradient id="trainGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#006A4E"/>
+          <stop offset="50%" stop-color="#004D38"/>
+          <stop offset="100%" stop-color="#006A4E"/>
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="600" fill="url(#skyGrad)"/>
+      <!-- Distant Hills & Trees -->
+      <path d="M0 420 Q200 370 450 400 T900 380 Q1050 370 1200 410 L1200 600 L0 600 Z" fill="#047857" opacity="0.4"/>
+      <path d="M0 450 Q300 410 650 430 T1200 440 L1200 600 L0 600 Z" fill="#065F46" opacity="0.7"/>
+      <!-- Embankment & Track Ballast -->
+      <polygon points="0,520 1200,500 1200,600 0,600" fill="#475569"/>
+      <polygon points="0,525 1200,505 1200,540 0,560" fill="#334155"/>
+      <line x1="0" y1="522" x2="1200" y2="502" stroke="#94A3B8" stroke-width="4"/>
+      <line x1="0" y1="535" x2="1200" y2="515" stroke="#94A3B8" stroke-width="4"/>
+      <!-- Suborno Express Train Locomotive & Coaches -->
+      <!-- Locomotive 2900 Class -->
+      <path d="M50 460 L120 445 L350 445 L350 535 L50 535 Z" fill="#DC2626" rx="8"/>
+      <path d="M50 480 L140 450 L340 450 L340 520 L70 520 Z" fill="#006A4E"/>
+      <rect x="140" y="458" width="55" height="30" rx="4" fill="#0F172A"/>
+      <circle cx="100" cy="500" r="10" fill="#FEF08A"/>
+      <!-- Locomotive Stripes -->
+      <rect x="50" y="492" width="300" height="8" fill="#FACC15"/>
+      <!-- Coach 1 (Snigdha AC) -->
+      <rect x="360" y="445" width="260" height="85" rx="6" fill="#F8FAFC" stroke="#006A4E" stroke-width="4"/>
+      <rect x="360" y="475" width="260" height="22" fill="#006A4E"/>
+      <rect x="360" y="497" width="260" height="5" fill="#DC2626"/>
+      <!-- Windows -->
+      <rect x="375" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="420" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="465" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="510" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="555" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <!-- Coach 2 (Shovon Chair) -->
+      <rect x="630" y="445" width="260" height="85" rx="6" fill="#F8FAFC" stroke="#006A4E" stroke-width="4"/>
+      <rect x="630" y="475" width="260" height="22" fill="#006A4E"/>
+      <rect x="630" y="497" width="260" height="5" fill="#DC2626"/>
+      <!-- Windows -->
+      <rect x="645" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="690" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="735" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="780" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <rect x="825" y="455" width="30" height="18" rx="2" fill="#0284C7"/>
+      <!-- Coach 3 -->
+      <rect x="900" y="445" width="260" height="85" rx="6" fill="#F8FAFC" stroke="#006A4E" stroke-width="4"/>
+      <rect x="900" y="475" width="260" height="22" fill="#006A4E"/>
+      <rect x="900" y="497" width="260" height="5" fill="#DC2626"/>
+      <!-- Train Info Badge Overlay -->
+      <rect x="60" y="60" width="480" height="140" rx="12" fill="#003828" fill-opacity="0.9" stroke="#D97706" stroke-width="2"/>
+      <text x="90" y="105" font-family="'PT Serif', serif" font-size="28" font-weight="bold" fill="#FFFFFF">SUBORNO EXPRESS (701/702)</text>
+      <text x="90" y="135" font-family="'Noto Serif Bengali', serif" font-size="20" font-weight="600" fill="#FEF08A">সুবর্ণ এক্সপ্রেস • ঢাকা ⇌ চট্টগ্রাম নন-স্টপ</text>
+      <text x="90" y="165" font-family="'PT Sans', sans-serif" font-size="14" fill="#E2E8F0">Flagship Eastern Zone Premier Intercity • Top Speed 100 km/h</text>
+    </svg>
