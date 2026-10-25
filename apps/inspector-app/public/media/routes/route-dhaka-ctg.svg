@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+      <rect width="400" height="240" fill="#065F46"/>
+      <circle cx="340" cy="60" r="40" fill="#D97706" opacity="0.4"/>
+      <path d="M0 160 Q100 130 200 150 T400 140 L400 240 L0 240 Z" fill="#047857"/>
+      <text x="25" y="50" font-family="'PT Serif', serif" font-size="20" font-weight="bold" fill="#FFFFFF">DHAKA ⇌ CHATTOGRAM</text>
+      <text x="25" y="78" font-family="'Noto Serif Bengali', serif" font-size="16" font-weight="600" fill="#FDE047">ঢাকা ⇌ চট্টগ্রাম</text>
+      <text x="25" y="110" font-family="'PT Sans', sans-serif" font-size="13" fill="#E2E8F0">321 km • Suborno, Sonar Bangla, Turna</text>
+      <rect x="25" y="180" width="120" height="32" rx="6" fill="#D97706"/>
+      <text x="85" y="201" font-family="'PT Sans', sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Book from ৳405</text>
+    </svg>
