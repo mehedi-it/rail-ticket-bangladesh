@@ -1,0 +1,7 @@
+{
+  "_comment": "PLACEHOLDER ONLY — Do not commit real Huawei AppGallery Connect keys. Copy to agconnect-services.json locally or inject via CI secrets.",
+  "client": {
+    "app_id": "REPLACE_WITH_HUAWEI_APP_ID",
+    "package_name": "com.mehediit.railticket.demo.huawei"
+  }
+}

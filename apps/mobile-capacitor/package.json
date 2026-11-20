@@ -1,0 +1,21 @@
+{
+  "name": "@rail-bd/mobile-capacitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Rail Ticket Bangladesh — Open-Source Demo Mobile Wrapper (Android, Huawei, iOS)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "cap:sync": "cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.0",
+    "@rail-bd/core-rules": "workspace:*"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}
