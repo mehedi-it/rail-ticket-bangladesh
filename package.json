@@ -1,0 +1,37 @@
+{
+  "name": "rail-ticket-bangladesh",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "build": "turbo run build",
+    "build:desktop": "tsx scripts/build-platforms.ts desktop",
+    "build:android": "tsx scripts/build-platforms.ts android",
+    "build:huawei": "tsx scripts/build-platforms.ts huawei",
+    "build:ios": "tsx scripts/build-platforms.ts ios",
+    "build:all": "tsx scripts/build-platforms.ts all",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "test": "tsx tests/e2e-concurrency.test.ts",
+    "test:race": "tsx tests/live-race-blast.ts",
+    "test:load": "tsx tests/live-race-blast.ts",
+    "test:e2e": "playwright test",
+    "demo": "tsx scripts/demo.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "seed:local": "tsx scripts/seed-local-d1.ts",
+    "clean": "turbo run clean"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd",
+      "sharp"
+    ]
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@playwright/test": "^1.65.1",
+    "tsx": "^4.23.15",
+    "turbo": "^2.4.4",
+    "typescript": "^5.8.2"
+  }
+}

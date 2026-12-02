@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Rail Ticket Bangladesh — Open-Source Demo</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.mehediit.railticket.demo</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Used by TTE Inspectors to scan passenger QR boarding passes.</string>
+	<key>NFCReaderUsageDescription</key>
+	<string>Used by TTE Inspectors for read-only Core NFC ticket tag verification (QR is primary).</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Used for optional biometric unlock of offline tickets.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

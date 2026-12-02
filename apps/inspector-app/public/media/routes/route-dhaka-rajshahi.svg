@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+      <rect width="400" height="240" fill="#854D0E"/>
+      <path d="M0 150 Q130 120 260 140 T400 130 L400 240 L0 240 Z" fill="#A16207"/>
+      <text x="25" y="50" font-family="'PT Serif', serif" font-size="20" font-weight="bold" fill="#FFFFFF">DHAKA ⇌ RAJSHAHI</text>
+      <text x="25" y="78" font-family="'Noto Serif Bengali', serif" font-size="16" font-weight="600" fill="#FDE047">ঢাকা ⇌ রাজশাহী</text>
+      <text x="25" y="110" font-family="'PT Sans', sans-serif" font-size="13" fill="#E2E8F0">343 km • Banalata, Silkcity, Padma Express</text>
+      <rect x="25" y="180" width="120" height="32" rx="6" fill="#006A4E"/>
+      <text x="85" y="201" font-family="'PT Sans', sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Book from ৳450</text>
+    </svg>

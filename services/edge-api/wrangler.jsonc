@@ -1,0 +1,66 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rail-ticket-bangladesh-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-02-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COACH_SEAT_DO",
+        "class_name": "CoachSeatDO"
+      },
+      {
+        "name": "WAITING_ROOM_DO",
+        "class_name": "WaitingRoomDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["CoachSeatDO", "WaitingRoomDO"]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rail_bd_d1",
+      "database_id": "local-rail-bd-d1"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "KV_CACHE",
+      "id": "local-kv-cache"
+    },
+    {
+      "binding": "KV_NID_QUOTA",
+      "id": "local-kv-nid-quota"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "TICKETS_BUCKET",
+      "bucket_name": "rail-bd-tickets"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "SETTLEMENT_QUEUE",
+        "queue": "rail-bd-settlement-queue"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": ["0 */6 * * *"]
+  },
+  "vars": {
+    "ENVIRONMENT": "development",
+    "PORICHOY_SALT": "BANGLADESH_RAIL_PROD_PEPPER_2026",
+    "ALLOW_MOCK_SANDBOX": "true",
+    "CORS_ORIGINS": "http://localhost:3000,http://localhost:5173,http://localhost:1420,tauri://localhost,http://tauri.localhost,capacitor://localhost,http://localhost",
+    "DEMO_MODE": "true"
+  }
+}

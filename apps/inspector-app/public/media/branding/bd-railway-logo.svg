@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+      <circle cx="60" cy="60" r="56" fill="#006A4E" stroke="#D97706" stroke-width="4"/>
+      <circle cx="60" cy="60" r="46" fill="#FFFFFF"/>
+      <circle cx="60" cy="60" r="42" fill="#006A4E"/>
+      <circle cx="60" cy="60" r="28" fill="#F42A41"/>
+      <!-- Railway Track & Wheel Silhouette -->
+      <path d="M42 74 L46 46 L74 46 L78 74 Z" fill="#FFFFFF"/>
+      <line x1="42" y1="74" x2="78" y2="74" stroke="#006A4E" stroke-width="3"/>
+      <line x1="44" y1="65" x2="76" y2="65" stroke="#006A4E" stroke-width="2.5"/>
+      <line x1="45" y1="56" x2="75" y2="56" stroke="#006A4E" stroke-width="2.5"/>
+      <circle cx="60" cy="40" r="5" fill="#D97706"/>
+      <path d="M57 32 L60 26 L63 32 Z" fill="#D97706"/>
+      <!-- Star Emblems -->
+      <polygon points="26,60 28,64 33,64 29,67 31,72 26,69 21,72 23,67 19,64 24,64" fill="#D97706"/>
+      <polygon points="94,60 96,64 101,64 97,67 99,72 94,69 89,72 91,67 87,64 92,64" fill="#D97706"/>
+      <!-- Text Ring Elements -->
+      <text x="60" y="21" font-family="'Noto Serif Bengali', serif" font-size="8.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">বাংলাদেশ রেলওয়ে</text>
+      <text x="60" y="106" font-family="sans-serif" font-size="7" font-weight="bold" fill="#D97706" text-anchor="middle" letter-spacing="1">BANGLADESH RAILWAY</text>
+    </svg>

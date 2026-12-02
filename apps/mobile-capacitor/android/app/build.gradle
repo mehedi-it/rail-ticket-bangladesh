@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace "com.mehediit.railticket.demo"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.mehediit.railticket.demo"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    flavorDimensions "distribution", "environment"
+
+    productFlavors {
+        standard {
+            dimension "distribution"
+            // Google Play / Sideload APK & AAB
+        }
+        huawei {
+            dimension "distribution"
+            applicationIdSuffix ".huawei"
+            // Huawei AppGallery: ZERO Google Play Services / Firebase / ML Kit
+        }
+        demo {
+            dimension "environment"
+            buildConfigField "boolean", "DEMO_MODE", "true"
+        }
+        prod {
+            dimension "environment"
+            buildConfigField "boolean", "DEMO_MODE", "false"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
