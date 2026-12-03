@@ -1,0 +1,76 @@
+name: Release Matrix (Desktop, Android, Huawei, iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install
+      - run: pnpm build
+      - run: pnpm --filter @rail-bd/desktop-tauri exec tauri build --bundles nsis,msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: apps/desktop-tauri/src-tauri/target/release/bundle/**/*.{exe,msi}
+
+  build-linux-and-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: pnpm install
+      - run: pnpm build
+      - run: pnpm --filter @rail-bd/desktop-tauri exec tauri build --bundles appimage,deb,rpm
+      - name: Build Android Standard & Huawei Flavors
+        working-directory: apps/mobile-capacitor/android
+        run: |
+          gradle assembleStandardDemoDebug assembleHuaweiDemoDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: apps/desktop-tauri/src-tauri/target/release/bundle/**/*.{AppImage,deb,rpm}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: apps/mobile-capacitor/android/app/build/outputs/apk/**/*.apk
+
+  build-macos-and-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install
+      - run: pnpm build
+      - run: pnpm --filter @rail-bd/desktop-tauri exec tauri build --bundles dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: apps/desktop-tauri/src-tauri/target/release/bundle/dmg/*.dmg
