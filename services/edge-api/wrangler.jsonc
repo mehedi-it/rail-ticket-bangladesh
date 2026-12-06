@@ -49,14 +49,6 @@
       "bucket_name": "rail-bd-tickets"
     }
   ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "SETTLEMENT_QUEUE",
-        "queue": "rail-bd-settlement-queue"
-      }
-    ]
-  },
   "triggers": {
     "crons": ["0 */6 * * *"]
   },
