@@ -25,7 +25,6 @@ interface MediaLibraryModalProps {
   onSelect: (asset: MediaAsset) => void;
   categoryFilter?: string;
   title?: string;
-  staffRole?: string;
 }
 
 export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
@@ -34,7 +33,6 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   onSelect,
   categoryFilter = 'ALL',
   title = 'Select Media Asset',
-  staffRole = 'SUPER_ADMIN',
 }) => {
   const [activeTab, setActiveTab] = useState<'LIBRARY' | 'UPLOAD'>('LIBRARY');
   const [mediaList, setMediaList] = useState<MediaAsset[]>([]);
@@ -137,9 +135,13 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
     reader.onload = async () => {
       const content = (reader.result as string) || '';
       try {
+        const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
         const res = await fetch(`${API_BASE}/media/upload`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Staff-Role': staffRole },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             filename: file.name,
             mimeType: file.type || 'image/svg+xml',

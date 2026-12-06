@@ -133,11 +133,19 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const allowedTabs = ALLOWED_TABS_BY_ROLE[currentRole] || ['COUNTER'];
   const isTrafficAllowed = allowedTabs.includes('TRAFFIC');
 
+  const getAuthHeaders = (extra?: Record<string, string>) => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    return {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(extra || {}),
+    };
+  };
+
   const loadBackendData = async () => {
     setDataLoading(true);
     setDataError('');
     try {
-      const headers = { 'X-Staff-Role': currentRole };
+      const headers = getAuthHeaders();
       if (allowedTabs.includes('REFUNDS')) {
         const [refRes, audRes] = await Promise.all([
           fetch(`${API_BASE}/admin/refunds`, { headers }),
@@ -190,16 +198,39 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
 
   useEffect(() => {
     loadBackendData();
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') loadBackendData();
+    };
+    window.addEventListener('focus', loadBackendData);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', loadBackendData);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, [currentRole, activeTab]);
 
-  const handleRoleSwitch = (newRole: string) => {
+  const handleRoleSwitch = async (newRole: string) => {
     if (!ADMIN_CONSOLE_ROLES.includes(newRole)) return;
-    setCurrentRole(newRole);
-    setTourDismissed(false);
-    setActiveTab(getDefaultTabForRole(newRole));
     try {
+      const res = await fetch(`${API_BASE}/auth/demo-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: newRole }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.token) {
+        localStorage.setItem('auth_token', data.token);
+      }
+      if (data?.user) {
+        localStorage.setItem('user_profile', JSON.stringify(data.user));
+        localStorage.setItem('rail_bd_citizen', JSON.stringify(data.user));
+      }
       localStorage.setItem('active_role', newRole);
       localStorage.setItem('rail_bd_demo_role', newRole);
+      setCurrentRole(newRole);
+      setTourDismissed(false);
+      setActiveTab(getDefaultTabForRole(newRole));
       window.dispatchEvent(new Event('rail-bd-auth-changed'));
     } catch {}
   };
@@ -209,7 +240,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     setResetConfirmOpen(false);
     const res = await fetch(`${API_BASE}/admin/reset-demo`, {
       method: 'POST',
-      headers: { 'X-Staff-Role': 'SUPER_ADMIN' },
+      headers: getAuthHeaders(),
     });
     if (res.ok) {
       setStatusMessage(lang === 'bn' ? 'ডেমো ডাটাবেস সফলভাবে রিসেট করা হয়েছে!' : 'Demo data reset successfully!');
@@ -221,7 +252,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const handleUpdateThrottle = async (mode: 'NORMAL' | 'MODERATE' | 'STRICT', rate: number) => {
     const res = await fetch(`${API_BASE}/admin/traffic/throttle`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Staff-Role': currentRole },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ manualThrottleMode: mode, admissionRatePerSec: rate }),
     });
     if (res.ok) {
@@ -255,6 +286,14 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={loadBackendData}
+                disabled={dataLoading}
+                className="px-3 py-1.5 rounded-lg border border-[#006A4E]/30 bg-white hover:bg-[#ECFDF5] text-[#006A4E] text-xs font-bold disabled:opacity-50"
+              >
+                {lang === 'bn' ? 'রিফ্রেশ' : 'Refresh'}
+              </button>
               <label className="text-xs font-bold text-gray-600">
                 {lang === 'bn' ? 'ডেমো রোল:' : 'Demo Role:'}
               </label>
@@ -310,6 +349,14 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
                 {lang === 'bn' ? 'বাংলা | EN' : 'EN | বাংলা'}
               </button>
 
+              <button
+                type="button"
+                onClick={loadBackendData}
+                disabled={dataLoading}
+                className="px-3 py-1.5 rounded-lg border border-[#006A4E]/30 bg-white hover:bg-[#ECFDF5] text-[#006A4E] text-xs font-bold disabled:opacity-50"
+              >
+                {lang === 'bn' ? 'রিফ্রেশ' : 'Refresh'}
+              </button>
               <label className="text-xs font-bold text-gray-600">
                 {lang === 'bn' ? 'ডেমো রোল:' : 'Demo Role:'}
               </label>
@@ -725,7 +772,6 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
       <MediaLibraryModal
         isOpen={isMediaModalOpen}
         onClose={() => setIsMediaModalOpen(false)}
-        staffRole={currentRole}
         onSelect={(asset: MediaAsset) => {
           if (mediaTargetField === 'hero') setHeroBannerUrl(asset.publicUrl);
           else setTrainPhotoUrl(asset.publicUrl);

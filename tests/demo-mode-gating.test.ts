@@ -25,9 +25,16 @@ async function run() {
   const r1 = await app.request('http://localhost:8787/api/auth/roles/demo', { method: 'GET' }, demoEnv);
   assert(r1.status === 200, `DEMO_MODE=true: GET /api/auth/roles/demo returns 200 (got ${r1.status})`);
 
+  const loginRes = await app.request('http://localhost:8787/api/auth/demo-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'SUPER_ADMIN' }),
+  }, demoEnv);
+  const loginJson = (await loginRes.json()) as any;
+
   const r2 = await app.request('http://localhost:8787/api/admin/reset-demo', {
     method: 'POST',
-    headers: { 'X-Staff-Role': 'SUPER_ADMIN' },
+    headers: { Authorization: `Bearer ${loginJson.token}` },
   }, demoEnv);
   assert(r2.status === 200, `DEMO_MODE=true: POST /api/admin/reset-demo returns 200 (got ${r2.status})`);
 

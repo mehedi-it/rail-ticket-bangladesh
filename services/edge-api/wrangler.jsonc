@@ -8,9 +8,10 @@
   ],
   "assets": {
     "directory": "../../apps/web-pwa/dist",
-    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
   "build": {
     "command": "pnpm --filter @rail-bd/web-pwa... build"
@@ -34,6 +35,37 @@
         "CoachSeatDO",
         "WaitingRoomDO"
       ]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rail_bd_d1",
+      "database_id": "local-rail-bd-d1"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "KV_CACHE",
+      "id": "local-kv-cache"
+    },
+    {
+      "binding": "KV_NID_QUOTA",
+      "id": "local-kv-nid-quota"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "TICKETS_BUCKET",
+      "bucket_name": "rail-bd-tickets"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rail_bd_d1",
+      "database_id": "1c714ded-a5d5-4bc6-b230-97e6afadb618",
+      "migrations_dir": "migrations"
     }
   ],
   "vars": {

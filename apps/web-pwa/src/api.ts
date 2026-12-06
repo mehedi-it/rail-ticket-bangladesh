@@ -7,7 +7,12 @@ const mockIdentity = new MockPorichoyAdapter('BD_RAIL_SECURITY_PEPPER_2026');
 
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(`${API_BASE}${path}`, init);
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const headers = new Headers(init?.headers || {});
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    return await fetch(`${API_BASE}${path}`, { ...init, headers });
   } catch (err: any) {
     throw new ApiUnreachableError(err?.message);
   }

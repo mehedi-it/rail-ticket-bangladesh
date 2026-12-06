@@ -36,6 +36,31 @@ import { CoachSeatDO, computeDynamicAvailableSeats } from './coach-seat-do';
 import { WaitingRoomDO } from './waiting-room-do';
 import { SettlementSaga } from './settlement-saga';
 import { generateTicketPdf } from './pdf-generator';
+import { getAuthSecret, signAuthToken, verifyAuthToken, checkRoleScope, type AuthTokenClaims } from './auth-token';
+import {
+  d1EnsureSeeded,
+  d1ResetAndSeed,
+  dbListTickets,
+  dbGetTicket,
+  dbInsertTicket,
+  dbUpdateTicket,
+  dbInsertPayment,
+  dbInsertRefund,
+  dbListRefunds,
+  dbInsertAuditLog,
+  dbListAuditLogs,
+  dbInsertInbox,
+  dbListInbox,
+  dbListStaff,
+  dbListMedia,
+  dbGetSettings,
+  dbSaveSettings,
+  dbUpsertUser,
+  dbGetUser,
+  dbMarkBoarded,
+  dbGetBoardedSet,
+  type D1SeedBundle,
+} from './d1-store';
 
 export { CoachSeatDO, WaitingRoomDO };
 
@@ -47,6 +72,7 @@ export interface Env {
   KV_NID_QUOTA: KVNamespace;
   TICKETS_BUCKET?: R2Bucket;
   ASSETS?: Fetcher;
+  AUTH_SECRET?: string;
   ENVIRONMENT: string;
   PORICHOY_SALT: string;
   CORS_ORIGINS?: string;
@@ -59,7 +85,6 @@ const CORS_ALLOW_HEADERS = [
   'Content-Type',
   'Authorization',
   'X-Session-Token',
-  'X-Staff-Role',
   'X-Bypass-Window',
   'X-Requested-With',
 ];
@@ -662,6 +687,126 @@ for (const m of defaultMediaItems) {
   localMediaStore.set(m.id, m);
 }
 
+function buildSeedBundle(): D1SeedBundle {
+  return {
+    tickets: Array.from(localTicketStore.values()),
+    refunds: localWalletLedger.map((r) => ({
+      id: r.id,
+      userId: 'user_citizen_01',
+      pnr: r.pnr,
+      amount: r.amount,
+      reasonEn: r.reasonEn,
+      reasonBn: r.reasonBn,
+      refundTrxId: r.refundTrxId,
+      timestamp: r.createdAt,
+    })),
+    inbox: localDemoInbox.map((m) => ({
+      id: m.id,
+      userId: 'user_citizen_01',
+      pnr: m.pnr,
+      subject: m.subjectEn,
+      body: m.bodyEn,
+      type: m.channel,
+      timestamp: m.createdAt,
+    })),
+    auditLogs: localAuditLogs.map((l) => ({
+      id: l.id,
+      action: l.action,
+      actor: l.actor,
+      pnr: l.pnr,
+      detail: l.detail,
+      timestamp: l.timestamp,
+    })),
+    boarded: Array.from(boardedSeatsSet).map((key) => {
+      const [pnr, seatNumber] = key.split(':');
+      return { pnr, seatNumber, checkedBy: 'staff_tte_suborno_01' };
+    }),
+  };
+}
+
+async function requireAuth(
+  c: any,
+  allowedRoles?: readonly string[],
+  scopeOpts?: { zone?: string; stationId?: string; userId?: string }
+): Promise<{ ok: true; claims: AuthTokenClaims } | { ok: false; res: Response }> {
+  const secret = getAuthSecret(c.env);
+  const verified = await verifyAuthToken(c.req.header('Authorization'), secret);
+  if (!verified.ok) {
+    return {
+      ok: false,
+      res: c.json(
+        {
+          code: 'UNAUTHORIZED',
+          message_bn: 'অনুগ্রহ করে বৈধ টোকেন দিয়ে লগইন করুন।',
+          message_en: verified.error,
+        },
+        401
+      ),
+    };
+  }
+  const { claims } = verified;
+  if (allowedRoles && !allowedRoles.includes(claims.role)) {
+    return {
+      ok: false,
+      res: c.json(
+        {
+          code: 'FORBIDDEN',
+          message_bn: 'এই কাজের অনুমতি আপনার রোলের জন্য অনুমোদিত নয়।',
+          message_en: `Forbidden: requires one of [${allowedRoles.join(', ')}]`,
+        },
+        403
+      ),
+    };
+  }
+  if (scopeOpts) {
+    const scope = checkRoleScope(claims, scopeOpts);
+    if (!scope.ok) {
+      return {
+        ok: false,
+        res: c.json(
+          {
+            code: 'FORBIDDEN_SCOPE',
+            message_bn: 'এই জোন বা স্টেশনের তথ্যে আপনার প্রবেশাধিকার নেই।',
+            message_en: scope.error,
+          },
+          403
+        ),
+      };
+    }
+  }
+  return { ok: true, claims };
+}
+
+async function recordAudit(
+  c: any,
+  action: AuditLogRecord['action'],
+  actor: string,
+  detail: string,
+  pnr?: string
+) {
+  addAuditLog(action, actor, detail, pnr);
+  if (c?.env?.DB) {
+    const latest = localAuditLogs[0];
+    if (latest) {
+      await dbInsertAuditLog(c.env.DB, {
+        id: latest.id,
+        actor,
+        action,
+        detail,
+        pnr,
+        timestamp: latest.timestamp,
+      }).catch(() => {});
+    }
+  }
+}
+
+app.use('/api/*', async (c, next) => {
+  if (c.env?.DB) {
+    await d1EnsureSeeded(c.env.DB, buildSeedBundle).catch(() => {});
+  }
+  await next();
+});
+
 // -----------------------------------------------------------------------------
 // 1. Health & Meta Information
 // -----------------------------------------------------------------------------
@@ -844,9 +989,15 @@ app.get('/api/trains/:trainId/coaches/:coachCode/layout', async (c) => {
 // -----------------------------------------------------------------------------
 // 3. WordPress-Style Media Library API
 // -----------------------------------------------------------------------------
-app.get('/api/media', (c) => {
+app.get('/api/media', async (c) => {
   const category = c.req.query('category');
   const search = (c.req.query('search') || '').toLowerCase();
+  c.header('Cache-Control', 'public, max-age=3600');
+
+  if (c.env?.DB) {
+    const media = await dbListMedia(c.env.DB, category, search);
+    return c.json({ total: media.length, media });
+  }
 
   let items = Array.from(localMediaStore.values());
   if (category && category !== 'ALL') {
@@ -867,27 +1018,19 @@ app.get('/api/media', (c) => {
   });
 });
 
-function requireStaffRole(c: any, allowedRoles: readonly string[]): { ok: true; role: string } | { ok: false; res: Response } {
-  const role = (c.req.header('x-staff-role') || 'SUPER_ADMIN').toUpperCase();
-  if (!allowedRoles.includes(role)) {
-    return {
-      ok: false,
-      res: c.json(
-        {
-          code: 'FORBIDDEN',
-          message_bn: 'এই কাজের অনুমতি আপনার রোলের জন্য অনুমোদিত নয়।',
-          message_en: `Forbidden: requires one of [${allowedRoles.join(', ')}]`,
-        },
-        403
-      ),
-    };
-  }
-  return { ok: true, role };
-}
-
 app.post('/api/media/upload', async (c) => {
-  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
   if (!auth.ok) return auth.res;
+  if (!c.env?.TICKETS_BUCKET) {
+    return c.json(
+      {
+        code: 'R2_NOT_CONFIGURED',
+        message_bn: 'মিডিয়া আপলোডের জন্য R2 স্টোরেজ সক্রিয় নেই; সিডেড অ্যাসেট চালু রয়েছে।',
+        message_en: 'Media upload requires R2 storage; media library is restricted to seeded assets.',
+      },
+      501
+    );
+  }
   const body = await c.req.json().catch(() => null);
   if (!body || !body.filename) {
     return c.json({ error: 'Filename is required' }, 400);
@@ -935,7 +1078,7 @@ app.post('/api/media/upload', async (c) => {
   };
 
   localMediaStore.set(newId, newAsset);
-  addAuditLog('MEDIA_UPLOAD', auth.role, `Uploaded media asset ${filename} (${category})`);
+  await recordAudit(c, 'MEDIA_UPLOAD', auth.claims.role, `Uploaded media asset ${filename} (${category})`);
 
   return c.json({
     message: 'Media asset uploaded successfully.',
@@ -951,15 +1094,25 @@ app.get('/api/media/:id', (c) => {
   return c.json(asset);
 });
 
-app.delete('/api/media/:id', (c) => {
-  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
+app.delete('/api/media/:id', async (c) => {
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
   if (!auth.ok) return auth.res;
+  if (!c.env?.TICKETS_BUCKET) {
+    return c.json(
+      {
+        code: 'R2_NOT_CONFIGURED',
+        message_bn: 'সিডেড মিডিয়া অ্যাসেট মুছে ফেলা যাবে না (R2 নিষ্ক্রিয়)।',
+        message_en: 'Media deletion requires R2 storage; seeded assets are read-only.',
+      },
+      501
+    );
+  }
   const id = c.req.param('id');
   if (!localMediaStore.has(id)) {
     return c.json({ error: 'Media not found' }, 404);
   }
   localMediaStore.delete(id);
-  addAuditLog('MEDIA_DELETE', auth.role, `Deleted media asset ${id}`);
+  await recordAudit(c, 'MEDIA_DELETE', auth.claims.role, `Deleted media asset ${id}`);
   return c.json({ message: 'Media asset deleted successfully.' });
 });
 
@@ -994,8 +1147,17 @@ app.post('/api/auth/login', async (c) => {
     return c.json({ error: 'Invalid staff credentials' }, 401);
   }
 
-  // Generate demo session token with RBAC payload
-  const token = `BR_JWT_${staff.role}_${staff.username}_${Date.now()}`;
+  // Generate signed HMAC-SHA256 session token with RBAC claims
+  const token = await signAuthToken(
+    {
+      sub: staff.id,
+      role: staff.role,
+      staffId: staff.id,
+      stationId: staff.assignedStationId,
+      zone: staff.assignedZone,
+    },
+    getAuthSecret(c.env)
+  );
 
   return c.json({
     message: 'Login successful',
@@ -1012,10 +1174,25 @@ app.post('/api/auth/login', async (c) => {
   });
 });
 
-app.get('/api/admin/staff', (c) => {
-  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'FINANCE_AUDITOR']);
+app.get('/api/admin/staff', async (c) => {
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'FINANCE_AUDITOR']);
   if (!auth.ok) return auth.res;
-  return c.json(Array.from(localStaffStore.values()));
+  const limit = Number(c.req.query('limit') || 50);
+  const offset = Number(c.req.query('offset') || 0);
+  const zoneFilter = auth.claims.role === 'ZONE_ADMIN' ? auth.claims.zone : undefined;
+  const stationFilter = auth.claims.role === 'STATION_ADMIN' ? auth.claims.stationId : undefined;
+
+  if (c.env?.DB) {
+    return c.json(await dbListStaff(c.env.DB, zoneFilter, stationFilter, limit, offset));
+  }
+  let list = Array.from(localStaffStore.values());
+  if (zoneFilter && zoneFilter !== 'ALL') {
+    list = list.filter((s) => s.assignedZone === zoneFilter || s.assignedZone === 'ALL');
+  }
+  if (stationFilter) {
+    list = list.filter((s) => s.assignedStationId === stationFilter);
+  }
+  return c.json(list.slice(offset, offset + limit));
 });
 
 // -----------------------------------------------------------------------------
@@ -1084,16 +1261,26 @@ app.post('/api/auth/register', async (c) => {
   };
 
   localUserStore.set(userId, newUser);
+  if (c.env?.DB) {
+    await dbUpsertUser(c.env.DB, newUser).catch(() => {});
+  }
+  const token = await signAuthToken({ sub: userId, role: 'PASSENGER' }, getAuthSecret(c.env));
 
   return c.json({
     message: 'Citizen registration and one-time KYC verification successful.',
-    token: `CITIZEN_TOKEN_${userId}`,
+    token,
     user: newUser,
   }, 201);
 });
 
-app.get('/api/auth/user/:id', (c) => {
+app.get('/api/auth/user/:id', async (c) => {
   const id = c.req.param('id');
+  const auth = await requireAuth(c, undefined, { userId: id });
+  if (!auth.ok) return auth.res;
+  if (c.env?.DB) {
+    const dbUser = await dbGetUser(c.env.DB, id);
+    if (dbUser) return c.json(dbUser);
+  }
   const user = localUserStore.get(id);
   if (!user) return c.json({ error: 'Citizen not found' }, 404);
   return c.json(user);
@@ -1260,7 +1447,10 @@ const handleHoldRequest = async (c: any) => {
   };
 
   localTicketStore.set(pnr, ticket);
-  addAuditLog('HOLD', userId, `Held ${seats.join(',')} on ${ticket.trainNameEn} (${coachCode})`, pnr);
+  if (c.env?.DB) {
+    await dbInsertTicket(c.env.DB, ticket).catch(() => {});
+  }
+  await recordAudit(c, 'HOLD', userId, `Held ${seats.join(',')} on ${ticket.trainNameEn} (${coachCode})`, pnr);
 
   return c.json({
     status: 'HELD',
@@ -1618,6 +1808,18 @@ app.post('/api/payments/ipn', async (c) => {
   ticket.status = 'CONFIRMED';
   ticket.paymentId = gatewayTxnId;
   ticket.qrPayload = result.qrPayload;
+  if (c.env?.DB) {
+    await dbUpdateTicket(c.env.DB, pnr, { status: 'CONFIRMED', bookedAt: Date.now(), qrPayload: result.qrPayload }).catch(() => {});
+    await dbInsertPayment(c.env.DB, {
+      id: gatewayTxnId,
+      pnr,
+      amount: ticket.totalFare,
+      gateway: txn.method,
+      status: 'CONFIRMED',
+      trxId: gatewayTxnId,
+      settledAt: Date.now(),
+    }).catch(() => {});
+  }
   localDemoInbox.unshift({
     id: `MSG_${Date.now()}`,
     channel: 'EMAIL',
@@ -1629,7 +1831,7 @@ app.post('/api/payments/ipn', async (c) => {
     pnr: ticket.pnr,
     createdAt: Date.now(),
   });
-  addAuditLog('PAYMENT_SUCCESS', ticket.userId || 'CITIZEN', `Confirmed via ${txn.method} (${gatewayTxnId})`, pnr);
+  await recordAudit(c, 'PAYMENT_SUCCESS', ticket.userId || 'CITIZEN', `Confirmed via ${txn.method} (${gatewayTxnId})`, pnr);
 
   return c.json({
     status: 'CONFIRMED',
@@ -1641,10 +1843,10 @@ app.post('/api/payments/ipn', async (c) => {
 });
 
 // Refund Preview & Cancellation API
-app.get('/api/bookings/cancel-preview', (c) => {
+app.get('/api/bookings/cancel-preview', async (c) => {
   const pnr = c.req.query('pnr');
   if (!pnr) return c.json({ error: 'PNR required' }, 400);
-  const ticket = localTicketStore.get(pnr);
+  const ticket = (c.env?.DB ? await dbGetTicket(c.env.DB, pnr) : null) || localTicketStore.get(pnr);
   if (!ticket) return c.json({ error: 'Ticket not found' }, 404);
 
   const refundBreakdown = calculateRefundAmount({
@@ -1656,12 +1858,17 @@ app.get('/api/bookings/cancel-preview', (c) => {
 });
 
 app.post('/api/bookings/cancel', async (c) => {
+  const auth = await requireAuth(c);
+  if (!auth.ok) return auth.res;
   const body = (await c.req.json().catch(() => ({}))) as { pnr?: string };
   const { pnr } = body;
   if (!pnr) return c.json({ error: 'PNR required' }, 400);
 
-  const ticket = localTicketStore.get(pnr);
+  const ticket = (c.env?.DB ? await dbGetTicket(c.env.DB, pnr) : null) || localTicketStore.get(pnr);
   if (!ticket) return c.json({ error: 'Ticket not found' }, 404);
+  if (auth.claims.role === 'PASSENGER' && ticket.userId && ticket.userId !== auth.claims.sub) {
+    return c.json({ code: 'FORBIDDEN', message_bn: 'অন্য যাত্রীর টিকিট বাতিল করা যাবে না।', message_en: 'Forbidden' }, 403);
+  }
 
   const refundBreakdown = calculateRefundAmount({
     totalPaid: ticket.totalFare,
@@ -1669,50 +1876,80 @@ app.post('/api/bookings/cancel', async (c) => {
     requestTime: new Date(),
   });
 
-  ticket.status = 'CANCELLED';
-  ticket.refundTrxId = `REFUND_${Date.now()}`;
-  ticket.refundReason = refundBreakdown.reasonEn;
+  const refundTrxId = `REFUND_${Date.now()}`;
+  const localTk = localTicketStore.get(pnr);
+  if (localTk) {
+    localTk.status = 'CANCELLED';
+    localTk.refundTrxId = refundTrxId;
+    localTk.refundReason = refundBreakdown.reasonEn;
+  }
 
-  localWalletLedger.unshift({
+  const refundRec = {
     id: `WLT_${Date.now()}`,
     pnr: ticket.pnr,
-    refundTrxId: ticket.refundTrxId,
+    refundTrxId,
     amount: refundBreakdown.refundAmount,
     deductionAmount: refundBreakdown.deductionAmount,
     reasonEn: refundBreakdown.reasonEn,
     reasonBn: refundBreakdown.reasonBn,
     createdAt: Date.now(),
-  });
-  localDemoInbox.unshift({
+  };
+  localWalletLedger.unshift(refundRec);
+
+  const inboxMsg = {
     id: `MSG_${Date.now()}`,
-    channel: 'SMS',
-    recipient: ticket.passengers[0]?.mobile || '01712345678',
+    channel: 'SMS' as const,
+    recipient: ticket.passengers?.[0]?.mobile || '01712345678',
     subjectEn: `Ticket Cancelled — Refund ৳${refundBreakdown.refundAmount}`,
     subjectBn: `টিকিট বাতিল — রিফান্ড ৳${refundBreakdown.refundAmount}`,
-    bodyEn: `PNR ${ticket.pnr} cancelled. Refund of BDT ${refundBreakdown.refundAmount} credited to Demo Wallet (Trx: ${ticket.refundTrxId}).`,
-    bodyBn: `PNR ${ticket.pnr} বাতিল হয়েছে। ৳${refundBreakdown.refundAmount} ডেমো ওয়ালেটে ফেরত দেওয়া হয়েছে (Trx: ${ticket.refundTrxId})।`,
+    bodyEn: `PNR ${ticket.pnr} cancelled. Refund of BDT ${refundBreakdown.refundAmount} credited to Demo Wallet (Trx: ${refundTrxId}).`,
+    bodyBn: `PNR ${ticket.pnr} বাতিল হয়েছে। ৳${refundBreakdown.refundAmount} ডেমো ওয়ালেটে ফেরত দেওয়া হয়েছে (Trx: ${refundTrxId})।`,
     pnr: ticket.pnr,
     createdAt: Date.now(),
-  });
-  addAuditLog('REFUND_CANCEL', ticket.userId || 'CITIZEN', `Cancelled PNR ${pnr}; refunded ৳${refundBreakdown.refundAmount}`, pnr);
+  };
+  localDemoInbox.unshift(inboxMsg);
+
+  if (c.env?.DB) {
+    await dbUpdateTicket(c.env.DB, pnr, { status: 'CANCELLED', cancelledAt: Date.now() }).catch(() => {});
+    await dbInsertRefund(c.env.DB, {
+      id: refundRec.id,
+      userId: ticket.userId || auth.claims.sub,
+      pnr: ticket.pnr,
+      amount: refundBreakdown.refundAmount,
+      reasonEn: refundBreakdown.reasonEn,
+      reasonBn: refundBreakdown.reasonBn,
+      refundTrxId,
+      timestamp: refundRec.createdAt,
+    }).catch(() => {});
+    await dbInsertInbox(c.env.DB, {
+      id: inboxMsg.id,
+      userId: ticket.userId || auth.claims.sub,
+      pnr: ticket.pnr,
+      subject: inboxMsg.subjectEn,
+      body: inboxMsg.bodyEn,
+      type: 'SMS',
+      timestamp: inboxMsg.createdAt,
+    }).catch(() => {});
+  }
+  await recordAudit(c, 'REFUND_CANCEL', auth.claims.sub, `Cancelled PNR ${pnr}; refunded ৳${refundBreakdown.refundAmount}`, pnr);
 
   return c.json({
     message: 'Ticket cancelled successfully',
     pnr: ticket.pnr,
     refundBreakdown,
-    refundTrxId: ticket.refundTrxId,
+    refundTrxId,
   });
 });
 
 // -----------------------------------------------------------------------------
 // 7. Boarding Pass, Public Verify, Wallet, Demo Inbox & Vector PDF
 // -----------------------------------------------------------------------------
-app.get('/api/tickets/verify', (c) => {
+app.get('/api/tickets/verify', async (c) => {
   const pnr = (c.req.query('pnr') || '').trim().toUpperCase();
   const mobile = (c.req.query('mobile') || '').trim();
   if (!pnr) return c.json({ error: 'PNR is required', errorBn: 'পিএনআর নম্বর প্রয়োজন' }, 400);
 
-  const ticket = localTicketStore.get(pnr);
+  const ticket = (c.env?.DB ? await dbGetTicket(c.env.DB, pnr) : null) || localTicketStore.get(pnr);
   if (!ticket) {
     return c.json({ verified: false, error: 'Ticket not found', errorBn: 'এই পিএনআর নম্বরে কোনো টিকিট পাওয়া যায়নি' }, 404);
   }
@@ -1726,24 +1963,32 @@ app.get('/api/tickets/verify', (c) => {
   });
 });
 
-app.get('/api/user/wallet', (c) => {
-  const totalRefunded = localWalletLedger.reduce((sum, r) => sum + r.amount, 0);
+app.get('/api/user/wallet', async (c) => {
+  const auth = await requireAuth(c);
+  if (!auth.ok) return auth.res;
+  const userId = auth.claims.role === 'PASSENGER' ? auth.claims.sub : c.req.query('userId') || auth.claims.sub;
+  const refunds = c.env?.DB ? await dbListRefunds(c.env.DB, userId) : localWalletLedger;
+  const totalRefunded = refunds.reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0);
   return c.json({
     balanceBdt: totalRefunded,
-    refunds: localWalletLedger,
+    refunds,
   });
 });
 
-app.get('/api/user/inbox', (c) => {
+app.get('/api/user/inbox', async (c) => {
+  const auth = await requireAuth(c);
+  if (!auth.ok) return auth.res;
+  const userId = auth.claims.role === 'PASSENGER' ? auth.claims.sub : c.req.query('userId') || auth.claims.sub;
+  const messages = c.env?.DB ? await dbListInbox(c.env.DB, userId) : localDemoInbox;
   return c.json({
-    total: localDemoInbox.length,
-    messages: localDemoInbox,
+    total: messages.length,
+    messages,
   });
 });
 
 app.get('/api/bookings/ticket/:pnr', async (c) => {
   const pnr = c.req.param('pnr');
-  const ticket = localTicketStore.get(pnr);
+  const ticket = (c.env?.DB ? await dbGetTicket(c.env.DB, pnr) : null) || localTicketStore.get(pnr);
   if (!ticket) {
     return c.json({ error: 'Ticket not found' }, 404);
   }
@@ -1774,7 +2019,7 @@ app.get('/api/bookings/ticket/:pnr', async (c) => {
 
 const handlePdfDownload = async (c: any) => {
   const pnr = c.req.param('pnr');
-  const ticket = localTicketStore.get(pnr);
+  const ticket = (c.env?.DB ? await dbGetTicket(c.env.DB, pnr) : null) || localTicketStore.get(pnr);
   if (!ticket) {
     return c.json({ error: 'Ticket not found' }, 404);
   }
@@ -1861,7 +2106,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   FINANCE_AUDITOR: ['REFUNDS_AUDIT', 'AUDIT_LOGS', 'WALLET_LEDGER'],
 };
 
-function buildDemoLoginPayload(roleInput?: string) {
+async function buildDemoLoginPayload(c: any, roleInput?: string) {
   const role = (roleInput || 'PASSENGER').toUpperCase();
   const redirectTo =
     role === 'TICKET_CHECKER'
@@ -1900,8 +2145,22 @@ function buildDemoLoginPayload(roleInput?: string) {
           permissions,
         };
 
-  const token = `demo-signed.${btoa(JSON.stringify({ sub: user.id, role, demo: true, iat: Date.now() }))}.edge`;
-  const tickets = Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt);
+  const token = await signAuthToken(
+    {
+      sub: user.id,
+      role,
+      staffId: staff ? staff.id : undefined,
+      stationId: staff ? staff.assignedStationId : undefined,
+      zone: staff ? staff.assignedZone : undefined,
+    },
+    getAuthSecret(c.env)
+  );
+  const tickets = c.env?.DB
+    ? await dbListTickets(c.env.DB, role === 'PASSENGER' ? user.id : undefined, 50, 0)
+    : Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt);
+  const refunds = c.env?.DB
+    ? await dbListRefunds(c.env.DB, role === 'PASSENGER' ? user.id : undefined, 50, 0)
+    : localWalletLedger;
 
   return {
     ok: true,
@@ -1911,20 +2170,20 @@ function buildDemoLoginPayload(roleInput?: string) {
     user,
     permissions,
     tickets,
-    refunds: localWalletLedger,
+    refunds,
   };
 }
 
 // Demo Login & Bookings Aliases
-app.get('/api/auth/demo-login', (c) => {
+app.get('/api/auth/demo-login', async (c) => {
   if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
-  return c.json(buildDemoLoginPayload(c.req.query('role')));
+  return c.json(await buildDemoLoginPayload(c, c.req.query('role')));
 });
 
 app.post('/api/auth/demo-login', async (c) => {
   if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
   const body = (await c.req.json().catch(() => ({}))) as { role?: string };
-  return c.json(buildDemoLoginPayload(body.role));
+  return c.json(await buildDemoLoginPayload(c, body.role));
 });
 
 app.get('/api/coaches/:id/seats', async (c) => {
@@ -1937,24 +2196,52 @@ app.get('/api/coaches/:id/seats', async (c) => {
   return c.json(await res.json());
 });
 
-app.get('/api/bookings', (c) => {
-  return c.json(Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt));
+app.get('/api/bookings', async (c) => {
+  const auth = await requireAuth(c);
+  if (!auth.ok) return auth.res;
+  const limit = Number(c.req.query('limit') || 50);
+  const offset = Number(c.req.query('offset') || 0);
+  const userId = auth.claims.role === 'PASSENGER' ? auth.claims.sub : undefined;
+  if (c.env?.DB) {
+    return c.json(await dbListTickets(c.env.DB, userId, limit, offset));
+  }
+  const all = Array.from(localTicketStore.values())
+    .filter((t) => !userId || t.userId === userId)
+    .sort((a, b) => b.createdAt - a.createdAt);
+  return c.json(all.slice(offset, offset + limit));
 });
 
 // User Tickets
-app.get('/api/user/tickets', (c) => {
-  return c.json(Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt));
+app.get('/api/user/tickets', async (c) => {
+  const auth = await requireAuth(c);
+  if (!auth.ok) return auth.res;
+  const limit = Number(c.req.query('limit') || 50);
+  const offset = Number(c.req.query('offset') || 0);
+  const userId = auth.claims.role === 'PASSENGER' ? auth.claims.sub : undefined;
+  if (c.env?.DB) {
+    return c.json(await dbListTickets(c.env.DB, userId, limit, offset));
+  }
+  const all = Array.from(localTicketStore.values())
+    .filter((t) => !userId || t.userId === userId)
+    .sort((a, b) => b.createdAt - a.createdAt);
+  return c.json(all.slice(offset, offset + limit));
 });
 
 // Inspector Manifest & Real QR Verification
-app.get('/api/inspector/manifest', (c) => {
+app.get('/api/inspector/manifest', async (c) => {
+  const auth = await requireAuth(c, ['TICKET_CHECKER', 'SUPER_ADMIN', 'SYSTEM_ADMIN', 'STATION_ADMIN']);
+  if (!auth.ok) return auth.res;
   const trainId = c.req.query('trainId') || 'sonar-bangla-788';
   const date = c.req.query('date') || new Date().toISOString().split('T')[0];
+  const tickets = c.env?.DB
+    ? await dbListTickets(c.env.DB, undefined, 100, 0)
+    : Array.from(localTicketStore.values());
+  const boarded = c.env?.DB ? await dbGetBoardedSet(c.env.DB) : boardedSeatsSet;
 
-  const manifest = Array.from(localTicketStore.values())
-    .filter((t) => t.status === 'CONFIRMED')
-    .flatMap((t) =>
-      t.passengers.map((p) => ({
+  const manifest = tickets
+    .filter((t: any) => t.status === 'CONFIRMED')
+    .flatMap((t: any) =>
+      (t.passengers || []).map((p: any) => ({
         pnr: t.pnr,
         trainNumber: t.trainNumber,
         travelDate: t.travelDate,
@@ -1963,7 +2250,7 @@ app.get('/api/inspector/manifest', (c) => {
         passengerName: p.name,
         nidLast4: p.nidLast4,
         status: 'CONFIRMED',
-        boarded: boardedSeatsSet.has(`${t.pnr}:${p.seatNumber}`),
+        boarded: boarded.has(`${t.pnr}:${p.seatNumber}`),
       }))
     );
 
@@ -1976,6 +2263,8 @@ app.get('/api/inspector/manifest', (c) => {
 });
 
 app.post('/api/inspector/scan', async (c) => {
+  const auth = await requireAuth(c, ['TICKET_CHECKER', 'SUPER_ADMIN', 'SYSTEM_ADMIN', 'STATION_ADMIN']);
+  if (!auth.ok) return auth.res;
   const body = (await c.req.json().catch(() => ({}))) as { qrText?: string; pnr?: string };
   if (body.qrText) {
     const keys = await SettlementSaga.getKeyPair();
@@ -1983,25 +2272,32 @@ app.post('/api/inspector/scan', async (c) => {
     if (verified.valid && verified.payload) {
       for (const s of verified.payload.seatNumbers || []) {
         boardedSeatsSet.add(`${verified.payload.pnr}:${s}`);
+        if (c.env?.DB) {
+          await dbMarkBoarded(c.env.DB, verified.payload.pnr, s, auth.claims.sub).catch(() => {});
+        }
       }
-      addAuditLog('SCAN_VALID', 'TICKET_CHECKER', `Verified QR for PNR ${verified.payload.pnr}`, verified.payload.pnr);
+      await recordAudit(c, 'SCAN_VALID', auth.claims.sub, `Verified QR for PNR ${verified.payload.pnr}`, verified.payload.pnr);
       return c.json({ status: 'VALID', payload: verified.payload });
     }
     const status = verified.replayDetected ? 'REPLAY' : verified.expiredWindow ? 'EXPIRED' : 'INVALID';
     if (verified.replayDetected) {
-      addAuditLog('SCAN_REPLAY', 'TICKET_CHECKER', `Replay detected on QR scan`, verified.payload?.pnr);
+      await recordAudit(c, 'SCAN_REPLAY', auth.claims.sub, `Replay detected on QR scan`, verified.payload?.pnr);
     }
     return c.json({ status, reason: verified.errorMessage }, 409);
   }
   if (body.pnr) {
-    const ticket = localTicketStore.get(body.pnr.toUpperCase());
+    const pnrUpper = body.pnr.toUpperCase();
+    const ticket = (c.env?.DB ? await dbGetTicket(c.env.DB, pnrUpper) : null) || localTicketStore.get(pnrUpper);
     if (!ticket || ticket.status !== 'CONFIRMED') {
       return c.json({ status: 'INVALID', reason: 'Ticket not confirmed or not found' }, 404);
     }
     for (const s of ticket.seats) {
       boardedSeatsSet.add(`${ticket.pnr}:${s}`);
+      if (c.env?.DB) {
+        await dbMarkBoarded(c.env.DB, ticket.pnr, s, auth.claims.sub).catch(() => {});
+      }
     }
-    addAuditLog('SCAN_VALID', 'TICKET_CHECKER', `Verified PNR ${ticket.pnr}`, ticket.pnr);
+    await recordAudit(c, 'SCAN_VALID', auth.claims.sub, `Verified PNR ${ticket.pnr}`, ticket.pnr);
     return c.json({ status: 'VALID', ticket });
   }
   return c.json({ error: 'qrText or pnr is required' }, 400);
@@ -2010,11 +2306,10 @@ app.post('/api/inspector/scan', async (c) => {
 // -----------------------------------------------------------------------------
 // 8. Admin Operations: Load Management (Traffic Control), Refunds, Audit & Reset
 // -----------------------------------------------------------------------------
-app.get('/api/admin/traffic', (c) => {
-  const role = c.req.header('x-staff-role') || 'SUPER_ADMIN';
-  if (!['SUPER_ADMIN', 'SYSTEM_ADMIN'].includes(role)) {
-    return c.json({ error: 'Forbidden: Traffic Control requires SUPER_ADMIN or SYSTEM_ADMIN' }, 403);
-  }
+app.get('/api/admin/traffic', async (c) => {
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
+  if (!auth.ok) return auth.res;
+  const saved = c.env?.DB ? await dbGetSettings(c.env.DB, 'traffic_control') : null;
   const activeHolds = Array.from(localTicketStore.values()).filter(
     (t) => t.status === 'HOLD' && (!t.holdExpiresAt || t.holdExpiresAt > Date.now())
   ).length;
@@ -2025,45 +2320,54 @@ app.get('/api/admin/traffic', (c) => {
 
   return c.json({
     ...trafficControlState,
+    ...(saved || {}),
     activeHolds,
     conflictRatePercent: conflictRate,
   });
 });
 
 app.post('/api/admin/traffic/throttle', async (c) => {
-  const role = c.req.header('x-staff-role') || 'SUPER_ADMIN';
-  if (!['SUPER_ADMIN', 'SYSTEM_ADMIN'].includes(role)) {
-    return c.json({ error: 'Forbidden' }, 403);
-  }
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
+  if (!auth.ok) return auth.res;
   const body = (await c.req.json().catch(() => ({}))) as {
     manualThrottleMode?: 'NORMAL' | 'MODERATE' | 'STRICT';
     admissionRatePerSec?: number;
   };
   if (body.manualThrottleMode) trafficControlState.manualThrottleMode = body.manualThrottleMode;
   if (typeof body.admissionRatePerSec === 'number') trafficControlState.admissionRatePerSec = body.admissionRatePerSec;
+  if (c.env?.DB) {
+    await dbSaveSettings(c.env.DB, 'traffic_control', {
+      manualThrottleMode: trafficControlState.manualThrottleMode,
+      admissionRatePerSec: trafficControlState.admissionRatePerSec,
+    }).catch(() => {});
+  }
 
-  addAuditLog('TRAFFIC_THROTTLE', role, `Updated Load Management: ${trafficControlState.manualThrottleMode} (${trafficControlState.admissionRatePerSec}/s)`);
+  await recordAudit(c, 'TRAFFIC_THROTTLE', auth.claims.role, `Updated Load Management: ${trafficControlState.manualThrottleMode} (${trafficControlState.admissionRatePerSec}/s)`);
   return c.json({ message: 'Load Management settings updated', state: trafficControlState });
 });
 
-app.get('/api/admin/refunds', (c) => {
-  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'FINANCE_AUDITOR']);
+app.get('/api/admin/refunds', async (c) => {
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'FINANCE_AUDITOR']);
   if (!auth.ok) return auth.res;
-  return c.json({ refunds: localWalletLedger });
+  const limit = Number(c.req.query('limit') || 50);
+  const offset = Number(c.req.query('offset') || 0);
+  const refunds = c.env?.DB ? await dbListRefunds(c.env.DB, undefined, limit, offset) : localWalletLedger.slice(offset, offset + limit);
+  return c.json({ refunds });
 });
 
-app.get('/api/admin/audit-logs', (c) => {
-  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'FINANCE_AUDITOR']);
+app.get('/api/admin/audit-logs', async (c) => {
+  const auth = await requireAuth(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'FINANCE_AUDITOR']);
   if (!auth.ok) return auth.res;
-  return c.json({ logs: localAuditLogs });
+  const limit = Number(c.req.query('limit') || 50);
+  const offset = Number(c.req.query('offset') || 0);
+  const logs = c.env?.DB ? await dbListAuditLogs(c.env.DB, limit, offset) : localAuditLogs.slice(offset, offset + limit);
+  return c.json({ logs });
 });
 
-app.post('/api/admin/reset-demo', (c) => {
+app.post('/api/admin/reset-demo', async (c) => {
   if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
-  const role = c.req.header('x-staff-role') || 'SUPER_ADMIN';
-  if (role !== 'SUPER_ADMIN') {
-    return c.json({ error: 'Forbidden: Only SUPER_ADMIN can reset demo data' }, 403);
-  }
+  const auth = await requireAuth(c, ['SUPER_ADMIN']);
+  if (!auth.ok) return auth.res;
   inMemoryCoachDoMap.clear();
   localTicketStore.clear();
   localPaymentStore.clear();
@@ -2076,35 +2380,20 @@ app.post('/api/admin/reset-demo', (c) => {
   trafficControlState.totalHoldAttempts = 0;
   trafficControlState.conflictCount = 0;
 
-  addAuditLog('DEMO_RESET', 'SUPER_ADMIN', 'Demo database and seat locks reset cleanly');
   seedRichDemoActivity();
+  addAuditLog('DEMO_RESET', auth.claims.sub, 'Demo database and seat locks reset cleanly');
+  if (c.env?.DB) {
+    await d1ResetAndSeed(c.env.DB, buildSeedBundle());
+    await dbSaveSettings(c.env.DB, 'traffic_control', {
+      manualThrottleMode: 'NORMAL',
+      admissionRatePerSec: 1200,
+    }).catch(() => {});
+  }
   return c.json({ message: 'Demo data reset successfully' });
 });
-
-const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-let lastLazyDemoResetAt = Date.now();
-
-function maybeLazyDemoReset(env?: Env) {
-  if (env?.DEMO_MODE !== 'true') return;
-  const now = Date.now();
-  if (now - lastLazyDemoResetAt < SIX_HOURS_MS) return;
-  lastLazyDemoResetAt = now;
-  inMemoryCoachDoMap.clear();
-  localTicketStore.clear();
-  localPaymentStore.clear();
-  localWalletLedger.length = 0;
-  localDemoInbox.length = 0;
-  localAuditLogs.length = 0;
-  boardedSeatsSet.clear();
-  seedRichDemoActivity();
-  addAuditLog('DEMO_RESET', 'LAZY_6H', 'On-demand 6-hour demo inventory reset');
-}
 
 export { app };
 
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    maybeLazyDemoReset(env);
-    return app.fetch(request, env, ctx);
-  },
+  fetch: app.fetch,
 };

@@ -67,9 +67,13 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
 
   const handleVerifyQR = async (qrToVerify: string) => {
     try {
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
       const res = await fetch(`${API_BASE}/inspector/scan`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ qrText: qrToVerify }),
       });
       const data = await res.json();
