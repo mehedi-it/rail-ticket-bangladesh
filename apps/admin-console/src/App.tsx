@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ALL_TRAINS, DEMO_STAFF_USERS } from '@rail-bd/db-schema';
 import { DESIGN_TOKENS, getApiBaseUrl } from '@rail-bd/core-rules';
 import { MediaLibraryModal, MediaAsset } from './components/MediaLibraryModal';
+import { DataTable, ConfirmDialog } from './components/AdminUi';
 
 const API_BASE = getApiBaseUrl(import.meta.env.VITE_API_URL);
 const BR_LOGO_URL = '/media/branding/bd-railway-logo.svg';
@@ -70,6 +71,15 @@ type AdminTab = 'COUNTER' | 'MEDIA' | 'STAFF' | 'MATRIX' | 'TRAFFIC' | 'REFUNDS'
 
 const ADMIN_CONSOLE_ROLES = ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'TICKET_COUNTER', 'FINANCE_AUDITOR'];
 
+const ALLOWED_TABS_BY_ROLE: Record<string, AdminTab[]> = {
+  SUPER_ADMIN: ['COUNTER', 'MEDIA', 'STAFF', 'MATRIX', 'REFUNDS', 'TRAFFIC'],
+  SYSTEM_ADMIN: ['MEDIA', 'TRAFFIC', 'REFUNDS', 'MATRIX'],
+  ZONE_ADMIN: ['STAFF', 'MATRIX', 'REFUNDS'],
+  STATION_ADMIN: ['COUNTER', 'STAFF', 'MATRIX'],
+  TICKET_COUNTER: ['COUNTER'],
+  FINANCE_AUDITOR: ['REFUNDS', 'MATRIX'],
+};
+
 function readInitialAdminRole(): string {
   try {
     const stored = localStorage.getItem('active_role') || localStorage.getItem('rail_bd_demo_role');
@@ -78,11 +88,21 @@ function readInitialAdminRole(): string {
   return 'SUPER_ADMIN';
 }
 
-export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = false }) => {
+function getDefaultTabForRole(role: string): AdminTab {
+  const allowed = ALLOWED_TABS_BY_ROLE[role] || ['COUNTER'];
+  const preferred = ROLE_TOURS[role]?.defaultTab;
+  return preferred && allowed.includes(preferred) ? preferred : allowed[0];
+}
+
+export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [lang, setLang] = useState<'bn' | 'en'>(() => (localStorage.getItem('rail_bd_lang') === 'en' ? 'en' : 'bn'));
   const [currentRole, setCurrentRole] = useState<string>(() => readInitialAdminRole());
-  const [activeTab, setActiveTab] = useState<AdminTab>(() => ROLE_TOURS[readInitialAdminRole()]?.defaultTab || 'COUNTER');
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => getDefaultTabForRole(readInitialAdminRole()));
   const [tourDismissed, setTourDismissed] = useState<boolean>(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState<boolean>(false);
+  const [dataLoading, setDataLoading] = useState<boolean>(false);
+  const [dataError, setDataError] = useState<string>('');
+  const [staffList, setStaffList] = useState<any[]>(DEMO_STAFF_USERS);
 
   // Live API Data
   const [trafficState, setTrafficState] = useState({
@@ -110,34 +130,55 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
   const [heroBannerUrl, setHeroBannerUrl] = useState('/media/trains/hero-train-landscape.svg');
   const [trainPhotoUrl, setTrainPhotoUrl] = useState('/media/trains/sonar-bangla-express.svg');
 
-  const isTrafficAllowed = ['SUPER_ADMIN', 'SYSTEM_ADMIN'].includes(currentRole);
+  const allowedTabs = ALLOWED_TABS_BY_ROLE[currentRole] || ['COUNTER'];
+  const isTrafficAllowed = allowedTabs.includes('TRAFFIC');
 
   const loadBackendData = async () => {
+    setDataLoading(true);
+    setDataError('');
     try {
-      const [refRes, audRes] = await Promise.all([
-        fetch(`${API_BASE}/admin/refunds`).then((r) => r.json()).catch(() => ({ refunds: [] })),
-        fetch(`${API_BASE}/admin/audit-logs`).then((r) => r.json()).catch(() => ({ logs: [] })),
-      ]);
-      setRefundsList(refRes.refunds || []);
-      setAuditLogs(audRes.logs || []);
+      const headers = { 'X-Staff-Role': currentRole };
+      if (allowedTabs.includes('REFUNDS')) {
+        const [refRes, audRes] = await Promise.all([
+          fetch(`${API_BASE}/admin/refunds`, { headers }),
+          fetch(`${API_BASE}/admin/audit-logs`, { headers }),
+        ]);
+        if (refRes.ok) {
+          const refJson = await refRes.json();
+          setRefundsList(refJson.refunds || []);
+        }
+        if (audRes.ok) {
+          const audJson = await audRes.json();
+          setAuditLogs(audJson.logs || []);
+        }
+      }
+
+      if (allowedTabs.includes('STAFF')) {
+        const stRes = await fetch(`${API_BASE}/admin/staff`, { headers });
+        if (stRes.ok) {
+          const stJson = await stRes.json();
+          if (Array.isArray(stJson) && stJson.length > 0) setStaffList(stJson);
+        }
+      }
 
       if (isTrafficAllowed) {
-        const trRes = await fetch(`${API_BASE}/admin/traffic`, {
-          headers: { 'X-Staff-Role': currentRole },
-        });
+        const trRes = await fetch(`${API_BASE}/admin/traffic`, { headers });
         if (trRes.ok) {
           setTrafficState(await trRes.json());
         }
       }
-    } catch {}
+    } catch {
+      setDataError(lang === 'bn' ? 'অ্যাডমিন ডাটা লোড করা যায়নি।' : 'Failed to load admin data.');
+    } finally {
+      setDataLoading(false);
+    }
   };
 
   useEffect(() => {
     const syncRole = () => {
       const next = readInitialAdminRole();
       setCurrentRole(next);
-      const tour = ROLE_TOURS[next];
-      if (tour) setActiveTab(tour.defaultTab);
+      setActiveTab(getDefaultTabForRole(next));
     };
     window.addEventListener('storage', syncRole);
     window.addEventListener('rail-bd-auth-changed', syncRole);
@@ -152,10 +193,10 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
   }, [currentRole, activeTab]);
 
   const handleRoleSwitch = (newRole: string) => {
+    if (!ADMIN_CONSOLE_ROLES.includes(newRole)) return;
     setCurrentRole(newRole);
     setTourDismissed(false);
-    const tour = ROLE_TOURS[newRole];
-    if (tour) setActiveTab(tour.defaultTab);
+    setActiveTab(getDefaultTabForRole(newRole));
     try {
       localStorage.setItem('active_role', newRole);
       localStorage.setItem('rail_bd_demo_role', newRole);
@@ -165,6 +206,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
 
   const handleResetDemo = async () => {
     if (currentRole !== 'SUPER_ADMIN') return;
+    setResetConfirmOpen(false);
     const res = await fetch(`${API_BASE}/admin/reset-demo`, {
       method: 'POST',
       headers: { 'X-Staff-Role': 'SUPER_ADMIN' },
@@ -199,12 +241,11 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
   const tour = ROLE_TOURS[currentRole] || ROLE_TOURS.SUPER_ADMIN;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-gray-900">
-      {/* Header with 8-Role One-Click Demo Switcher */}
-      <header className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <img src={BR_LOGO_URL} alt="Rail Ticket Bangladesh" className="w-10 h-10 object-contain" />
+    <div className={embedded ? 'bg-slate-50 flex flex-col flex-1 text-gray-900' : 'min-h-screen bg-slate-50 flex flex-col text-gray-900'}>
+      {/* Header (full header in standalone, compact workspace bar when embedded in web-pwa) */}
+      {embedded ? (
+        <div className="bg-white border-b border-gray-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="font-bold text-lg text-[#006A4E]">
                 {lang === 'bn' ? 'রেলওয়ে অপারেশনস ও কন্ট্রোল সেন্টার' : 'Railway Operations & Control Center'}
@@ -213,51 +254,93 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
                 {lang === 'bn' ? 'ওপেন-সোর্স ডেমো' : 'Open-Source Demo'}
               </p>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const next = lang === 'bn' ? 'en' : 'bn';
-                setLang(next);
-                localStorage.setItem('rail_bd_lang', next);
-              }}
-              className="px-3 py-1.5 rounded-full border border-[#006A4E]/30 text-[#006A4E] text-xs font-bold bg-white hover:bg-[#ECFDF5]"
-            >
-              {lang === 'bn' ? 'বাংলা | EN' : 'EN | বাংলা'}
-            </button>
-
-            <label className="text-xs font-bold text-gray-600">
-              {lang === 'bn' ? 'ডেমো রোল:' : 'Demo Role:'}
-            </label>
-            <select
-              aria-label="Select Demo Role"
-              value={currentRole}
-              onChange={(e) => handleRoleSwitch(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[#ECFDF5] border border-[#006A4E]/30 text-xs font-bold text-[#006A4E]"
-            >
-              {Object.keys(ROLE_TOURS).map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-
-            {currentRole === 'SUPER_ADMIN' && (
-              <button
-                type="button"
-                onClick={handleResetDemo}
-                className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs font-bold text-gray-600">
+                {lang === 'bn' ? 'ডেমো রোল:' : 'Demo Role:'}
+              </label>
+              <select
+                aria-label="Select Demo Role"
+                value={currentRole}
+                onChange={(e) => handleRoleSwitch(e.target.value)}
+                className="px-3 py-1.5 rounded-lg bg-[#ECFDF5] border border-[#006A4E]/30 text-xs font-bold text-[#006A4E]"
               >
-                {lang === 'bn' ? 'ডেমো ডাটা রিসেট' : 'Reset Demo Data'}
-              </button>
-            )}
+                {ADMIN_CONSOLE_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              {currentRole === 'SUPER_ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => setResetConfirmOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                >
+                  {lang === 'bn' ? 'ডেমো ডাটা রিসেট' : 'Reset Demo Data'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </header>
+      ) : (
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <img src={BR_LOGO_URL} alt="Rail Ticket Bangladesh" className="w-10 h-10 object-contain" />
+              <div>
+                <h1 className="font-bold text-lg text-[#006A4E]">
+                  {lang === 'bn' ? 'রেলওয়ে অপারেশনস ও কন্ট্রোল সেন্টার' : 'Railway Operations & Control Center'}
+                </h1>
+                <p className="text-xs font-semibold text-gray-500">
+                  {lang === 'bn' ? 'ওপেন-সোর্স ডেমো' : 'Open-Source Demo'}
+                </p>
+              </div>
+            </div>
 
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = lang === 'bn' ? 'en' : 'bn';
+                  setLang(next);
+                  localStorage.setItem('rail_bd_lang', next);
+                }}
+                className="px-3 py-1.5 rounded-full border border-[#006A4E]/30 text-[#006A4E] text-xs font-bold bg-white hover:bg-[#ECFDF5]"
+              >
+                {lang === 'bn' ? 'বাংলা | EN' : 'EN | বাংলা'}
+              </button>
+
+              <label className="text-xs font-bold text-gray-600">
+                {lang === 'bn' ? 'ডেমো রোল:' : 'Demo Role:'}
+              </label>
+              <select
+                aria-label="Select Demo Role"
+                value={currentRole}
+                onChange={(e) => handleRoleSwitch(e.target.value)}
+                className="px-3 py-1.5 rounded-lg bg-[#ECFDF5] border border-[#006A4E]/30 text-xs font-bold text-[#006A4E]"
+              >
+                {ADMIN_CONSOLE_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+
+              {currentRole === 'SUPER_ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => setResetConfirmOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                >
+                  {lang === 'bn' ? 'ডেমো ডাটা রিসেট' : 'Reset Demo Data'}
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+
+      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
         {/* Dismissible Guided Tour Banner */}
         {!tourDismissed && (
           <div className="bg-[#ECFDF5] border border-[#006A4E]/30 rounded-xl p-4 flex items-center justify-between gap-4">
@@ -283,18 +366,20 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
           </div>
         )}
 
-        {/* Navigation Tabs */}
+        {/* Navigation Tabs (Role-Gated) */}
         <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-3">
           {(
             [
               { id: 'COUNTER', labelBn: 'কাউন্টার POS', labelEn: 'Station Counter POS' },
               { id: 'MEDIA', labelBn: 'মিডিয়া লাইব্রেরি', labelEn: 'Media Library' },
-              { id: 'STAFF', labelBn: 'স্টাফ রোস্টার (৮ রোল)', labelEn: 'Staff Roster (8 Roles)' },
+              { id: 'STAFF', labelBn: 'স্টাফ রোস্টার', labelEn: 'Staff Roster' },
               { id: 'MATRIX', labelBn: 'অনুমতি ম্যাট্রিক্স', labelEn: 'Permissions Matrix' },
               { id: 'REFUNDS', labelBn: 'ফাইন্যান্স ও রিফান্ড অডিট', labelEn: 'Finance & Refund Audit' },
-              ...(isTrafficAllowed ? [{ id: 'TRAFFIC' as AdminTab, labelBn: 'ট্রাফিক কন্ট্রোল (লোড ম্যানেজমেন্ট)', labelEn: 'Traffic Control (Load Management)' }] : []),
+              { id: 'TRAFFIC', labelBn: 'ট্রাফিক কন্ট্রোল (লোড ম্যানেজমেন্ট)', labelEn: 'Traffic Control (Load Management)' },
             ] as Array<{ id: AdminTab; labelBn: string; labelEn: string }>
-          ).map((tb) => (
+          )
+            .filter((tb) => allowedTabs.includes(tb.id))
+            .map((tb) => (
             <button
               key={tb.id}
               type="button"
@@ -317,7 +402,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Train</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'bn' ? 'ট্রেন' : 'Train'}</label>
                   <select
                     value={selectedTrain}
                     onChange={(e) => setSelectedTrain(e.target.value)}
@@ -325,13 +410,13 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
                   >
                     {ALL_TRAINS.slice(0, 15).map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.nameEn} ({t.number})
+                        {lang === 'bn' ? t.nameBn : t.nameEn} ({t.number})
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Coach</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'bn' ? 'কোচ' : 'Coach'}</label>
                   <select
                     value={selectedCoach}
                     onChange={(e) => setSelectedCoach(e.target.value)}
@@ -343,7 +428,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Passenger Name</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'bn' ? 'যাত্রীর নাম' : 'Passenger Name'}</label>
                   <input
                     type="text"
                     value={counterPassengerName}
@@ -352,7 +437,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">NID (10/17 Digits)</label>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'bn' ? 'এনআইডি (১০/১৭ সংখ্যা)' : 'NID (10/17 Digits)'}</label>
                   <input
                     type="text"
                     value={counterNid}
@@ -371,7 +456,9 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
             </div>
 
             <div className="lg:col-span-5 bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
-              <h3 className="text-sm font-bold text-gray-500 uppercase mb-3">80mm Thermal POS Receipt Preview</h3>
+              <h3 className="text-sm font-bold text-gray-500 uppercase mb-3">
+                {lang === 'bn' ? '৮০মিমি থার্মাল পিওএস রিসিট প্রিভিউ' : '80mm Thermal POS Receipt Preview'}
+              </h3>
               <div className="font-mono text-xs bg-slate-50 border border-dashed border-gray-400 p-4 rounded-lg space-y-1">
                 <div className="text-center font-bold">RAIL TICKET BANGLADESH (DEMO)</div>
                 <div className="text-center">--------------------------------</div>
@@ -395,7 +482,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="border border-gray-200 rounded-xl p-4 space-y-3">
-                <div className="font-bold text-sm">Hero Banner Asset</div>
+                <div className="font-bold text-sm">{lang === 'bn' ? 'হিরো ব্যানার অ্যাসেট' : 'Hero Banner Asset'}</div>
                 <img src={heroBannerUrl} alt="Hero Preview" className="h-36 w-full object-cover rounded-lg border" />
                 <button
                   type="button"
@@ -405,11 +492,11 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
                   }}
                   className="px-4 py-2 bg-[#006A4E] text-white text-xs font-bold rounded-lg"
                 >
-                  Open Media Library
+                  {lang === 'bn' ? 'মিডিয়া লাইব্রেরি খুলুন' : 'Open Media Library'}
                 </button>
               </div>
               <div className="border border-gray-200 rounded-xl p-4 space-y-3">
-                <div className="font-bold text-sm">Featured Train Photo</div>
+                <div className="font-bold text-sm">{lang === 'bn' ? 'ফিচার্ড ট্রেন ছবি' : 'Featured Train Photo'}</div>
                 <img src={trainPhotoUrl} alt="Train Preview" className="h-36 w-full object-cover rounded-lg border" />
                 <button
                   type="button"
@@ -419,7 +506,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
                   }}
                   className="px-4 py-2 bg-[#006A4E] text-white text-xs font-bold rounded-lg"
                 >
-                  Open Media Library
+                  {lang === 'bn' ? 'মিডিয়া লাইব্রেরি খুলুন' : 'Open Media Library'}
                 </button>
               </div>
             </div>
@@ -428,39 +515,49 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
 
         {/* Tab 3: Staff Roster */}
         {activeTab === 'STAFF' && (
-          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#006A4E] text-white font-bold">
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Username</th>
-                  <th className="py-3 px-4">Full Name</th>
-                  <th className="py-3 px-4">Zone</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {DEMO_STAFF_USERS.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4 font-bold text-[#006A4E]">{s.role}</td>
-                    <td className="py-2.5 px-4 font-mono">{s.username}</td>
-                    <td className="py-2.5 px-4">{s.fullName}</td>
-                    <td className="py-2.5 px-4">{s.assignedZone}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-4">
+            <h2 className="text-lg font-bold text-[#006A4E]">
+              {lang === 'bn' ? 'স্টাফ রোস্টার ও রোল তালিকা' : 'Staff Roster & Role Directory'}
+            </h2>
+            <DataTable
+              lang={lang}
+              rows={staffList}
+              rowKey={(s) => s.id}
+              searchableText={(s) => `${s.role} ${s.username} ${s.fullName} ${s.assignedZone}`}
+              searchPlaceholderBn="নাম, ইউজারনেম বা রোল খুঁজুন..."
+              searchPlaceholderEn="Search staff name, username, or role..."
+              filterOptions={[
+                { value: 'EAST', label: 'EAST' },
+                { value: 'WEST', label: 'WEST' },
+                { value: 'ALL', label: 'ALL' },
+              ]}
+              filterMatch={(s, val) => s.assignedZone === val}
+              loading={dataLoading}
+              error={dataError}
+              exportFilename="rail-bd-staff-roster.csv"
+              columns={[
+                { key: 'role', labelBn: 'রোল', labelEn: 'Role', sortValue: (s) => s.role, csvValue: (s) => s.role, render: (s) => <span className="font-bold text-[#006A4E]">{s.role}</span> },
+                { key: 'username', labelBn: 'ইউজারনেম', labelEn: 'Username', sortValue: (s) => s.username, csvValue: (s) => s.username, render: (s) => <span className="font-mono">{s.username}</span> },
+                { key: 'fullName', labelBn: 'পূর্ণ নাম', labelEn: 'Full Name', sortValue: (s) => s.fullName, csvValue: (s) => s.fullName, render: (s) => s.fullName },
+                { key: 'zone', labelBn: 'জোন', labelEn: 'Zone', sortValue: (s) => s.assignedZone, csvValue: (s) => s.assignedZone, render: (s) => s.assignedZone },
+              ]}
+            />
           </div>
         )}
 
         {/* Tab 4: Permissions Matrix */}
         {activeTab === 'MATRIX' && (
           <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-3">
-            <h2 className="text-lg font-bold text-[#006A4E]">8-Role RBAC Permissions Matrix</h2>
+            <h2 className="text-lg font-bold text-[#006A4E]">
+              {lang === 'bn' ? '৮-রোল আরবিএসি অনুমতি ম্যাট্রিক্স' : '8-Role RBAC Permissions Matrix'}
+            </h2>
             <p className="text-sm text-gray-600">
-              Active Role: <strong>{currentRole}</strong>. Traffic Control (Load Management) is restricted to SUPER_ADMIN &amp; SYSTEM_ADMIN.
+              {lang === 'bn'
+                ? `সক্রিয় রোল: ${currentRole}। ট্রাফিক কন্ট্রোল (লোড ম্যানেজমেন্ট) শুধুমাত্র SUPER_ADMIN এবং SYSTEM_ADMIN-এর জন্য সীমাবদ্ধ।`
+                : `Active Role: ${currentRole}. Traffic Control (Load Management) is restricted to SUPER_ADMIN & SYSTEM_ADMIN.`}
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              {Object.keys(ROLE_TOURS).map((r) => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              {ADMIN_CONSOLE_ROLES.map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -483,38 +580,50 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
               <h2 className="text-lg font-bold text-[#006A4E]">
                 {lang === 'bn' ? 'রিফান্ড লেজার (ফাইন্যান্স অডিটর)' : 'Live Refund Ledger (Finance Auditor)'}
               </h2>
-              {refundsList.length === 0 ? (
-                <p className="text-sm text-gray-500">No refunds recorded yet in this session.</p>
-              ) : (
-                <div className="space-y-2">
-                  {refundsList.map((r) => (
-                    <div key={r.id} className="p-3 bg-slate-50 border rounded-lg flex justify-between text-sm">
-                      <div>
-                        <strong>PNR {r.pnr}</strong> — {r.reasonEn}
-                        <div className="text-xs text-gray-500">{r.refundTrxId}</div>
-                      </div>
-                      <div className="font-bold text-emerald-700">৳{r.amount}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <DataTable
+                lang={lang}
+                rows={refundsList}
+                rowKey={(r, i) => r.id || String(i)}
+                searchableText={(r) => `${r.pnr} ${r.reasonEn} ${r.refundTrxId}`}
+                searchPlaceholderBn="পিএনআর বা রিফান্ড আইডি খুঁজুন..."
+                searchPlaceholderEn="Search PNR or refund Trx ID..."
+                loading={dataLoading}
+                error={dataError}
+                emptyBn="এই সেশনে কোনো রিফান্ড রেকর্ড নেই।"
+                emptyEn="No refunds recorded yet in this session."
+                exportFilename="rail-bd-refund-ledger.csv"
+                pageSize={6}
+                columns={[
+                  { key: 'pnr', labelBn: 'পিএনআর', labelEn: 'PNR', sortValue: (r) => r.pnr, csvValue: (r) => r.pnr, render: (r) => <strong>{r.pnr}</strong> },
+                  { key: 'reason', labelBn: 'বিবরণ', labelEn: 'Reason', csvValue: (r) => r.reasonEn, render: (r) => <span className="text-xs">{lang === 'bn' ? r.reasonBn || r.reasonEn : r.reasonEn}</span> },
+                  { key: 'amount', labelBn: 'পরিমাণ', labelEn: 'Amount', sortValue: (r) => r.amount, csvValue: (r) => r.amount, render: (r) => <span className="font-bold text-emerald-700">৳{r.amount}</span> },
+                ]}
+              />
             </div>
 
             <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-3">
               <h2 className="text-lg font-bold text-gray-900">
                 {lang === 'bn' ? 'সিস্টেম অডিট লগ' : 'System Audit Logs'}
               </h2>
-              {auditLogs.length === 0 ? (
-                <p className="text-sm text-gray-500">No audit events recorded yet.</p>
-              ) : (
-                <div className="space-y-2 max-h-80 overflow-y-auto">
-                  {auditLogs.map((log) => (
-                    <div key={log.id} className="p-2.5 bg-slate-50 border rounded text-xs">
-                      <span className="font-bold text-[#006A4E]">{log.action}</span> • {log.actor} • {log.detail}
-                    </div>
-                  ))}
-                </div>
-              )}
+              <DataTable
+                lang={lang}
+                rows={auditLogs}
+                rowKey={(l, i) => l.id || String(i)}
+                searchableText={(l) => `${l.action} ${l.actor} ${l.detail}`}
+                searchPlaceholderBn="অ্যাকশন বা রোল খুঁজুন..."
+                searchPlaceholderEn="Search action, actor, or detail..."
+                loading={dataLoading}
+                error={dataError}
+                emptyBn="এখনো কোনো অডিট ইভেন্ট রেকর্ড হয়নি।"
+                emptyEn="No audit events recorded yet."
+                exportFilename="rail-bd-audit-logs.csv"
+                pageSize={6}
+                columns={[
+                  { key: 'action', labelBn: 'অ্যাকশন', labelEn: 'Action', sortValue: (l) => l.action, csvValue: (l) => l.action, render: (l) => <span className="font-bold text-[#006A4E] text-xs">{l.action}</span> },
+                  { key: 'actor', labelBn: 'অ্যাক্টর', labelEn: 'Actor', sortValue: (l) => l.actor, csvValue: (l) => l.actor, render: (l) => <span className="text-xs">{l.actor}</span> },
+                  { key: 'detail', labelBn: 'বিস্তারিত', labelEn: 'Detail', csvValue: (l) => l.detail, render: (l) => <span className="text-xs">{l.detail}</span> },
+                ]}
+              />
             </div>
           </div>
         )}
@@ -535,25 +644,27 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="p-4 bg-slate-50 border rounded-xl">
-                <div className="text-xs text-gray-500">Admission Rate</div>
+                <div className="text-xs text-gray-500">{lang === 'bn' ? 'প্রবেশ হার' : 'Admission Rate'}</div>
                 <div className="text-2xl font-bold text-[#006A4E]">{trafficState.admissionRatePerSec}/sec</div>
               </div>
               <div className="p-4 bg-slate-50 border rounded-xl">
-                <div className="text-xs text-gray-500">Active Holds</div>
+                <div className="text-xs text-gray-500">{lang === 'bn' ? 'সক্রিয় হোল্ড' : 'Active Holds'}</div>
                 <div className="text-2xl font-bold text-gray-900">{trafficState.activeHolds}</div>
               </div>
               <div className="p-4 bg-slate-50 border rounded-xl">
-                <div className="text-xs text-gray-500">Conflict Rate</div>
+                <div className="text-xs text-gray-500">{lang === 'bn' ? 'সংঘর্ষের হার' : 'Conflict Rate'}</div>
                 <div className="text-2xl font-bold text-amber-700">{trafficState.conflictRatePercent}%</div>
               </div>
               <div className="p-4 bg-slate-50 border rounded-xl">
-                <div className="text-xs text-gray-500">Gateway Latency</div>
+                <div className="text-xs text-gray-500">{lang === 'bn' ? 'গেটওয়ে লেটেন্সি' : 'Gateway Latency'}</div>
                 <div className="text-2xl font-bold text-gray-900">{trafficState.gatewayLatencyMs}ms</div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-100">
-              <span className="text-sm font-bold text-gray-700">Manual Request Throttle:</span>
+              <span className="text-sm font-bold text-gray-700">
+                {lang === 'bn' ? 'ম্যানুয়াল রিকোয়েস্ট থ্রটল:' : 'Manual Request Throttle:'}
+              </span>
               {(['NORMAL', 'MODERATE', 'STRICT'] as const).map((mode) => (
                 <button
                   key={mode}
@@ -571,10 +682,25 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
             </div>
           </div>
         )}
-      </main>
+      </div>
 
-      {/* Footer with Disclaimer & Attribution */}
-      <footer className="mt-auto bg-white border-t border-gray-200">
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        title={lang === 'bn' ? 'ডেমো ডাটা রিসেট নিশ্চিত করুন' : 'Confirm Demo Data Reset'}
+        message={
+          lang === 'bn'
+            ? 'এটি সমস্ত অস্থায়ী বুকিং, সিট লক এবং রিফান্ড লেজার রিসেট করবে। আপনি কি নিশ্চিত?'
+            : 'This will reset all temporary bookings, seat locks, and refund ledger entries. Continue?'
+        }
+        confirmLabel={lang === 'bn' ? 'হ্যাঁ, রিসেট করুন' : 'Yes, Reset Demo'}
+        cancelLabel={lang === 'bn' ? 'বাতিল' : 'Cancel'}
+        onConfirm={handleResetDemo}
+        onCancel={() => setResetConfirmOpen(false)}
+      />
+
+      {/* Footer with Disclaimer & Attribution (standalone only) */}
+      {!embedded && (
+        <footer className="mt-auto bg-white border-t border-gray-200">
         <div className="bg-amber-50 border-b border-amber-200 py-2 px-4 text-center text-xs font-bold text-amber-900">
           {DESIGN_TOKENS.disclaimer.combined}
         </div>
@@ -593,11 +719,13 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = fa
             </a>
           </div>
         </div>
-      </footer>
+        </footer>
+      )}
 
       <MediaLibraryModal
         isOpen={isMediaModalOpen}
         onClose={() => setIsMediaModalOpen(false)}
+        staffRole={currentRole}
         onSelect={(asset: MediaAsset) => {
           if (mediaTargetField === 'hero') setHeroBannerUrl(asset.publicUrl);
           else setTrainPhotoUrl(asset.publicUrl);

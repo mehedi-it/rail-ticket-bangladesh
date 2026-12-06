@@ -10,14 +10,21 @@ export const DashboardPage: React.FC = () => {
   const [wallet, setWallet] = useState<{ balanceBdt: number; refunds: any[] }>({ balanceBdt: 0, refunds: [] });
   const [tab, setTab] = useState<'UPCOMING' | 'PAST' | 'CANCELLED'>('UPCOMING');
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [cancelPreview, setCancelPreview] = useState<{ pnr: string; refundBreakdown: any } | null>(null);
 
   const loadData = async () => {
     setLoading(true);
-    const [tList, wData] = await Promise.all([apiClient.getUserTickets(), apiClient.getWallet()]);
-    setTickets(Array.isArray(tList) ? tList : []);
-    setWallet(wData);
-    setLoading(false);
+    setErrorMsg('');
+    try {
+      const [tList, wData] = await Promise.all([apiClient.getUserTickets(), apiClient.getWallet()]);
+      setTickets(Array.isArray(tList) ? tList : []);
+      setWallet(wData);
+    } catch {
+      setErrorMsg(lang === 'bn' ? 'ডাটা লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Could not load dashboard data. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -90,6 +97,12 @@ export const DashboardPage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {errorMsg && (
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-700">
+          {errorMsg}
+        </div>
+      )}
 
       {loading ? (
         <div className="py-12 text-center text-gray-500">{t('processing_msg')}...</div>

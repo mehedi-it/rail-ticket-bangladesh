@@ -307,7 +307,7 @@ interface DemoInboxMessage {
 
 interface AuditLogRecord {
   id: string;
-  action: 'HOLD' | 'PAYMENT_INITIATED' | 'PAYMENT_SUCCESS' | 'PAYMENT_FAILED' | 'REFUND_AUTO' | 'REFUND_CANCEL' | 'SCAN_VALID' | 'SCAN_REPLAY' | 'TRAFFIC_THROTTLE' | 'DEMO_RESET';
+  action: 'HOLD' | 'PAYMENT_INITIATED' | 'PAYMENT_SUCCESS' | 'PAYMENT_FAILED' | 'REFUND_AUTO' | 'REFUND_CANCEL' | 'SCAN_VALID' | 'SCAN_REPLAY' | 'TRAFFIC_THROTTLE' | 'DEMO_RESET' | 'MEDIA_UPLOAD' | 'MEDIA_DELETE';
   actor: string;
   pnr?: string;
   detail: string;
@@ -867,7 +867,27 @@ app.get('/api/media', (c) => {
   });
 });
 
+function requireStaffRole(c: any, allowedRoles: readonly string[]): { ok: true; role: string } | { ok: false; res: Response } {
+  const role = (c.req.header('x-staff-role') || 'SUPER_ADMIN').toUpperCase();
+  if (!allowedRoles.includes(role)) {
+    return {
+      ok: false,
+      res: c.json(
+        {
+          code: 'FORBIDDEN',
+          message_bn: 'এই কাজের অনুমতি আপনার রোলের জন্য অনুমোদিত নয়।',
+          message_en: `Forbidden: requires one of [${allowedRoles.join(', ')}]`,
+        },
+        403
+      ),
+    };
+  }
+  return { ok: true, role };
+}
+
 app.post('/api/media/upload', async (c) => {
+  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
+  if (!auth.ok) return auth.res;
   const body = await c.req.json().catch(() => null);
   if (!body || !body.filename) {
     return c.json({ error: 'Filename is required' }, 400);
@@ -915,6 +935,7 @@ app.post('/api/media/upload', async (c) => {
   };
 
   localMediaStore.set(newId, newAsset);
+  addAuditLog('MEDIA_UPLOAD', auth.role, `Uploaded media asset ${filename} (${category})`);
 
   return c.json({
     message: 'Media asset uploaded successfully.',
@@ -931,11 +952,14 @@ app.get('/api/media/:id', (c) => {
 });
 
 app.delete('/api/media/:id', (c) => {
+  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN']);
+  if (!auth.ok) return auth.res;
   const id = c.req.param('id');
   if (!localMediaStore.has(id)) {
     return c.json({ error: 'Media not found' }, 404);
   }
   localMediaStore.delete(id);
+  addAuditLog('MEDIA_DELETE', auth.role, `Deleted media asset ${id}`);
   return c.json({ message: 'Media asset deleted successfully.' });
 });
 
@@ -989,6 +1013,8 @@ app.post('/api/auth/login', async (c) => {
 });
 
 app.get('/api/admin/staff', (c) => {
+  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'FINANCE_AUDITOR']);
+  if (!auth.ok) return auth.res;
   return c.json(Array.from(localStaffStore.values()));
 });
 
@@ -2021,10 +2047,14 @@ app.post('/api/admin/traffic/throttle', async (c) => {
 });
 
 app.get('/api/admin/refunds', (c) => {
+  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'FINANCE_AUDITOR']);
+  if (!auth.ok) return auth.res;
   return c.json({ refunds: localWalletLedger });
 });
 
 app.get('/api/admin/audit-logs', (c) => {
+  const auth = requireStaffRole(c, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'FINANCE_AUDITOR']);
+  if (!auth.ok) return auth.res;
   return c.json({ logs: localAuditLogs });
 });
 

@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { getApiBaseUrl } from '@rail-bd/core-rules';
+
+const API_BASE = getApiBaseUrl(import.meta.env.VITE_API_URL);
 
 export interface MediaAsset {
   id: string;
@@ -22,6 +25,7 @@ interface MediaLibraryModalProps {
   onSelect: (asset: MediaAsset) => void;
   categoryFilter?: string;
   title?: string;
+  staffRole?: string;
 }
 
 export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
@@ -30,6 +34,7 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   onSelect,
   categoryFilter = 'ALL',
   title = 'Select Media Asset',
+  staffRole = 'SUPER_ADMIN',
 }) => {
   const [activeTab, setActiveTab] = useState<'LIBRARY' | 'UPLOAD'>('LIBRARY');
   const [mediaList, setMediaList] = useState<MediaAsset[]>([]);
@@ -43,7 +48,7 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   const fetchMedia = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`http://127.0.0.1:8787/api/media?category=${category}&search=${encodeURIComponent(search)}`);
+      const res = await fetch(`${API_BASE}/media?category=${category}&search=${encodeURIComponent(search)}`);
       const data = await res.json();
       setMediaList(data.media || []);
     } catch {
@@ -132,9 +137,9 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
     reader.onload = async () => {
       const content = (reader.result as string) || '';
       try {
-        const res = await fetch('http://127.0.0.1:8787/api/media/upload', {
+        const res = await fetch(`${API_BASE}/media/upload`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Staff-Role': staffRole },
           body: JSON.stringify({
             filename: file.name,
             mimeType: file.type || 'image/svg+xml',

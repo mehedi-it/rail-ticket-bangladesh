@@ -9,7 +9,7 @@ const ROLE_EXPECTATIONS = [
   { role: 'ZONE_ADMIN', expectedPath: '/admin', expectedText: /রেলওয়ে অপারেশনস|Railway Operations/i },
   { role: 'STATION_ADMIN', expectedPath: '/admin', expectedText: /রেলওয়ে অপারেশনস|Railway Operations/i },
   { role: 'TICKET_COUNTER', expectedPath: '/admin', expectedText: /রেলওয়ে অপারেশনস|Railway Operations/i },
-  { role: 'TICKET_CHECKER', expectedPath: '/inspector', expectedText: /TTE Inspector/i },
+  { role: 'TICKET_CHECKER', expectedPath: '/inspector', expectedText: /টিটিই পরিদর্শক|TTE Inspector/i },
   { role: 'FINANCE_AUDITOR', expectedPath: '/admin', expectedText: /রেলওয়ে অপারেশনস|Railway Operations/i },
 ] as const;
 

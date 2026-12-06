@@ -31,6 +31,7 @@ const INITIAL_MANIFEST: ManifestPassenger[] = [
 ];
 
 export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const [lang, setLang] = useState<'bn' | 'en'>(() => (localStorage.getItem('rail_bd_lang') === 'en' ? 'en' : 'bn'));
   const [activeTab, setActiveTab] = useState<'SCAN' | 'MANIFEST'>('SCAN');
   const [manifest, setManifest] = useState<ManifestPassenger[]>(() => {
     const saved = localStorage.getItem('tte_offline_manifest');
@@ -168,44 +169,68 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   });
 
   const checkedInCount = manifest.filter((p) => p.checkedIn).length;
+  const toggleLang = () => {
+    const next = lang === 'bn' ? 'en' : 'bn';
+    setLang(next);
+    try {
+      localStorage.setItem('rail_bd_lang', next);
+    } catch {}
+  };
 
   return (
-    <div className="min-h-screen bg-surface flex flex-col">
+    <div className={embedded ? 'bg-surface flex flex-col flex-1' : 'min-h-screen bg-surface flex flex-col'}>
       {/* Emerald Green Header */}
-      <header className="sticky top-0 z-30 bg-primary text-on-primary shadow-sm">
+      <div className="bg-primary text-on-primary shadow-sm">
         <div className="max-w-xl mx-auto px-4 py-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <img
                 src={BR_LOGO_URL}
-                alt="Bangladesh Railway"
+                alt="Rail Ticket Bangladesh"
                 className="w-8 h-8 rounded-full bg-white p-0.5"
               />
               <div>
                 <h1 className="font-headline font-bold text-base leading-tight">
-                  TTE Inspector • Suborno Express (702)
+                  {lang === 'bn' ? 'টিটিই পরিদর্শক • সুবর্ণ এক্সপ্রেস (৭০২)' : 'TTE Inspector • Suborno Express (702)'}
                 </h1>
-                <p className="text-[11px] opacity-85">Bangladesh Railway Ticket Verification Unit</p>
+                <p className="text-[11px] opacity-85">
+                  {lang === 'bn' ? 'ডিজিটাল টিকিট যাচাই ইউনিট (ডেমো)' : 'Digital Ticket Verification Unit (Demo)'}
+                </p>
               </div>
             </div>
 
-            <a
-              href={embedded ? '/' : 'http://localhost:3000'}
-              target={embedded ? undefined : '_blank'}
-              rel={embedded ? undefined : 'noreferrer'}
-              className="text-xs font-bold underline opacity-85 hover:opacity-100"
-            >
-              Passenger PWA
-            </a>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold"
+              >
+                {lang === 'bn' ? 'বাংলা | EN' : 'EN | বাংলা'}
+              </button>
+              {!embedded && (
+                <a
+                  href="http://localhost:3000"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-bold underline opacity-85 hover:opacity-100"
+                >
+                  {lang === 'bn' ? 'যাত্রী পোর্টাল' : 'Passenger PWA'}
+                </a>
+              )}
+            </div>
           </div>
 
           {/* Offline Ready Pill */}
           <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-white text-emerald-800 text-xs font-bold shadow-sm">
             <span className="material-symbols-outlined text-sm text-emerald-green">cloud_done</span>
-            <span>Offline Engine Ready • {manifest.length} Synced • {checkedInCount} Boarded</span>
+            <span>
+              {lang === 'bn'
+                ? `অফলাইন ইঞ্জিন প্রস্তুত • ${manifest.length} সিঙ্কড • ${checkedInCount} বোর্ডেড`
+                : `Offline Engine Ready • ${manifest.length} Synced • ${checkedInCount} Boarded`}
+            </span>
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Navigation Segment Tabs */}
       <div className="bg-surface-container-lowest border-b border-outline-variant">
@@ -219,7 +244,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             }`}
           >
             <span className="material-symbols-outlined text-base">qr_code_scanner</span>
-            <span>Scan QR / NFC</span>
+            <span>{lang === 'bn' ? 'কিউআর / এনএফসি স্ক্যান' : 'Scan QR / NFC'}</span>
           </button>
 
           <button
@@ -231,13 +256,13 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             }`}
           >
             <span className="material-symbols-outlined text-base">format_list_bulleted</span>
-            <span>Coach Manifest ({manifest.length})</span>
+            <span>{lang === 'bn' ? `কোচ ম্যানিফেস্ট (${manifest.length})` : `Coach Manifest (${manifest.length})`}</span>
           </button>
         </div>
       </div>
 
       {/* Main Body */}
-      <main className="flex-1 max-w-xl w-full mx-auto p-4 space-y-4">
+      <div className="flex-1 max-w-xl w-full mx-auto p-4 space-y-4">
         {activeTab === 'SCAN' ? (
           <div className="space-y-4">
             {/* Camera Viewfinder Box */}
@@ -402,7 +427,7 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Search passenger, seat, or PNR..."
+                placeholder={lang === 'bn' ? 'যাত্রী, আসন বা পিএনআর খুঁজুন...' : 'Search passenger, seat, or PNR...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="flex-1 h-11 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-green"
@@ -452,46 +477,48 @@ export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
                         : 'border border-outline-variant hover:bg-surface text-on-surface'
                     }`}
                   >
-                    {p.checkedIn ? 'Boarded' : 'Check In'}
+                    {p.checkedIn ? (lang === 'bn' ? 'বোর্ডেড' : 'Boarded') : (lang === 'bn' ? 'চেক-ইন' : 'Check In')}
                   </button>
                 </div>
               ))}
             </div>
           </div>
         )}
-      </main>
+      </div>
 
-      {/* Footer with Disclaimer & Technical Attribution */}
-      <footer className="bg-surface-container border-t border-outline-variant py-4 text-xs text-on-surface-variant mt-12 space-y-2">
-        <div className="bg-amber-50 border-y border-amber-200 py-1.5 px-4 text-center font-bold text-amber-900">
-          ওপেন-সোর্স ডেমো প্রকল্প — প্রকৃত টিকিট বা লেনদেন নয় / Open-source demo — not a real ticket or transaction.
-        </div>
-        <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div>
-            <span>Rail Ticket Bangladesh — Open-Source Demo | Developed &amp; Maintained by </span>
-            <a
-              href="https://mehediit.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-emerald-green hover:underline"
-            >
-              Mehedi IT Solution
-            </a>
+      {/* Footer with Disclaimer & Technical Attribution (standalone only) */}
+      {!embedded && (
+        <footer className="bg-surface-container border-t border-outline-variant py-4 text-xs text-on-surface-variant mt-12 space-y-2">
+          <div className="bg-amber-50 border-y border-amber-200 py-1.5 px-4 text-center font-bold text-amber-900">
+            ওপেন-সোর্স ডেমো প্রকল্প — প্রকৃত টিকিট বা লেনদেন নয় / Open-source demo — not a real ticket or transaction.
           </div>
-          <div className="flex items-center gap-2">
-            <span>Support:</span>
-            <a
-              href="https://wa.me/8801788326333"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant font-bold text-on-surface hover:text-emerald-green"
-            >
-              <img src="/media/icons/whatsapp.svg" alt="WhatsApp" className="w-4 h-4 object-contain" />
-              <span>01788326333</span>
-            </a>
+          <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div>
+              <span>Rail Ticket Bangladesh — Open-Source Demo | Developed &amp; Maintained by </span>
+              <a
+                href="https://mehediit.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-emerald-green hover:underline"
+              >
+                Mehedi IT Solution
+              </a>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>Support:</span>
+              <a
+                href="https://wa.me/8801788326333"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant font-bold text-on-surface hover:text-emerald-green"
+              >
+                <img src="/media/icons/whatsapp.svg" alt="WhatsApp" className="w-4 h-4 object-contain" />
+                <span>01788326333</span>
+              </a>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      )}
     </div>
   );
 };
