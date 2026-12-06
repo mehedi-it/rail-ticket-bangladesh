@@ -6,7 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "../../apps/web-pwa/dist",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
   "durable_objects": {
     "bindings": [
@@ -33,7 +34,7 @@
     "ENVIRONMENT": "development",
     "PORICHOY_SALT": "BANGLADESH_RAIL_PROD_PEPPER_2026",
     "ALLOW_MOCK_SANDBOX": "true",
-    "CORS_ORIGINS": "http://localhost:3000,http://localhost:5173,http://localhost:1420,tauri://localhost,http://tauri.localhost,capacitor://localhost,http://localhost",
+    "CORS_ORIGINS": "https://rail-ticket-bangladesh.mehedi-it-solution.workers.dev,http://localhost:3000,http://localhost:5173,http://localhost:1420,tauri://localhost,http://tauri.localhost,capacitor://localhost,http://localhost",
     "DEMO_MODE": "true"
   }
 }

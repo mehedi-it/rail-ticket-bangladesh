@@ -3,82 +3,65 @@
  * Used across web-pwa, admin-console, inspector-app, desktop-tauri, and mobile-capacitor.
  */
 
-const STORAGE_KEY = 'rail_bd_api_url';
-const DEFAULT_PORT = 8787;
-const DEFAULT_PATH = '/api';
-
-export function isTauri(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    window.location.protocol === 'tauri:' ||
-    (window as unknown as { __TAURI__?: unknown }).__TAURI__ !== undefined ||
-    navigator.userAgent.includes('Tauri')
-  );
-}
-
-export function isCapacitor(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    (window as unknown as { Capacitor?: unknown }).Capacitor !== undefined ||
-    navigator.userAgent.includes('Capacitor')
-  );
-}
-
 export function isNativeApp(): boolean {
-  return isTauri() || isCapacitor();
+  if (typeof window === 'undefined') return false;
+  return '__TAURI_INTERNALS__' in window || 'Capacitor' in window;
 }
 
 export function getStoredApiUrl(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && /^https?:\/\/.+/i.test(saved.trim())) {
-      return saved.trim().replace(/\/+$/, '');
-    }
-  } catch {}
-  return null;
+    return localStorage.getItem('rail_bd_api_url');
+  } catch {
+    return null;
+  }
 }
 
 export function saveApiUrl(url: string): void {
   if (typeof window === 'undefined') return;
   try {
-    if (!/^https?:\/\/.+/i.test(url.trim())) {
-      throw new Error(`Invalid API URL "${url}". Expected http(s)://host[:port]/api`);
-    }
-    localStorage.setItem(STORAGE_KEY, url.trim().replace(/\/+$/, ''));
-  } catch {}
-}
-
-export function clearApiUrl(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.setItem('rail_bd_api_url', url.trim().replace(/\/+$/, ''));
   } catch {}
 }
 
 export function getDefaultApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const host = window.location?.hostname || 'localhost';
-    return `http://${host}:${DEFAULT_PORT}${DEFAULT_PATH}`;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return `http://${host}:8787/api`;
+    }
+    return '/api';
   }
-  return `http://localhost:${DEFAULT_PORT}${DEFAULT_PATH}`;
+  return 'http://localhost:8787/api';
 }
 
 export function getApiBaseUrl(envOverride?: string): string {
   const fromEnv = (envOverride || '').trim();
   if (fromEnv) {
-    if (!/^https?:\/\/.+/i.test(fromEnv)) {
-      throw new Error(`Invalid VITE_API_URL "${fromEnv}". Expected http(s)://host[:port]/api`);
+    if (!/^https?:\/\/.+/i.test(fromEnv) && !fromEnv.startsWith('/')) {
+      throw new Error(`Invalid VITE_API_URL "${fromEnv}". Expected http(s)://host[:port]/api or /api`);
     }
     return fromEnv.replace(/\/+$/, '');
   }
 
-  const stored = getStoredApiUrl();
-  if (stored) {
-    return stored;
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('rail_bd_api_url');
+      if (saved && (/^https?:\/\/.+/i.test(saved.trim()) || saved.trim().startsWith('/'))) {
+        return saved.trim().replace(/\/+$/, '');
+      }
+    } catch {}
+
+    const host = window.location?.hostname || 'localhost';
+    const isLocalHost = host === 'localhost' || host === '127.0.0.1';
+    if (isLocalHost) {
+      return `http://${host}:8787/api`;
+    }
+    // Production / hosted HTTPS origin (e.g. *.workers.dev): always use same-origin /api
+    return '/api';
   }
 
-  return getDefaultApiBaseUrl();
+  return 'http://localhost:8787/api';
 }
 
 export class ApiUnreachableError extends Error {

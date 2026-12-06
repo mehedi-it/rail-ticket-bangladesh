@@ -332,7 +332,7 @@ export const LoginPage: React.FC = () => {
   const [loggedInRole, setLoggedInRole] = useState<string>('');
 
   const demoRoles = [
-    { role: 'PASSENGER', nameBn: 'যাত্রী (কাজী নজরুল ইসলাম)', nameEn: 'Passenger (Kazi Nazrul Islam)', username: 'citizen_01', route: '/dashboard' },
+    { role: 'PASSENGER', nameBn: 'যাত্রী (মোঃ তরিকুল ইসলাম)', nameEn: 'Passenger (Md. Tariqul Islam)', username: 'citizen_01', route: '/dashboard' },
     { role: 'SUPER_ADMIN', nameBn: 'সুপার অ্যাডমিন', nameEn: 'Super Admin', username: 'superadmin', route: '/dashboard' },
     { role: 'SYSTEM_ADMIN', nameBn: 'সিস্টেম অ্যাডমিন', nameEn: 'System Admin', username: 'sysadmin', route: '/dashboard' },
     { role: 'ZONE_ADMIN', nameBn: 'জোন অ্যাডমিন', nameEn: 'Zone Admin', username: 'zoneadmin_east', route: '/dashboard' },

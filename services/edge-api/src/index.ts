@@ -32,7 +32,7 @@ import {
   generateAppleWalletPass,
   generateGoogleWalletPass,
 } from '@rail-bd/ticket-crypto';
-import { CoachSeatDO } from './coach-seat-do';
+import { CoachSeatDO, computeDynamicAvailableSeats } from './coach-seat-do';
 import { WaitingRoomDO } from './waiting-room-do';
 import { SettlementSaga } from './settlement-saga';
 import { generateTicketPdf } from './pdf-generator';
@@ -344,19 +344,220 @@ const isDemoEnv = (() => {
   return false;
 })();
 
+function addDaysIso(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return d.toISOString().split('T')[0];
+}
+
+function seedRichDemoActivity() {
+  if (localTicketStore.size > 0) return;
+
+  const tomorrow = addDaysIso(1);
+  const plus3 = addDaysIso(3);
+  const plus2 = addDaysIso(2);
+  const minus5 = addDaysIso(-5);
+  const minus14 = addDaysIso(-14);
+
+  // 2 Upcoming Confirmed Tickets (Passenger: Md. Tariqul Islam)
+  localTicketStore.set('BDUP702A', {
+    pnr: 'BDUP702A',
+    userId: 'user_citizen_01',
+    trainId: 'suborno-express-701-702',
+    trainNumber: '702',
+    trainNameEn: 'Suborno Express',
+    trainNameBn: 'সুবর্ণ এক্সপ্রেস',
+    travelDate: tomorrow,
+    fromStationId: 'dhaka-kamalapur',
+    toStationId: 'chattogram',
+    fromStationNameEn: 'Dhaka Kamalapur',
+    toStationNameEn: 'Chattogram',
+    fromStationNameBn: 'ঢাকা কমলাপুর',
+    toStationNameBn: 'চট্টগ্রাম',
+    coachCode: 'CHA',
+    coachClass: 'SNIGDHA',
+    seats: ['CHA-12', 'CHA-13'],
+    passengers: [
+      { name: 'Md. Tariqul Islam', nidLast4: '7482', mobile: '01712345678', seatNumber: 'CHA-12', passengerType: 'ADULT' },
+      { name: 'Nusrat Jahan', nidLast4: '5921', mobile: '01712345678', seatNumber: 'CHA-13', passengerType: 'ADULT' },
+    ],
+    totalFare: 1702,
+    vat: 222,
+    status: 'CONFIRMED',
+    paymentId: 'BKASH_DEMO_702A',
+    createdAt: Date.now() - 3600 * 1000,
+  });
+
+  localTicketStore.set('BDUP788B', {
+    pnr: 'BDUP788B',
+    userId: 'user_citizen_01',
+    trainId: 'sonar-bangla-express-787-788',
+    trainNumber: '788',
+    trainNameEn: 'Sonar Bangla Express',
+    trainNameBn: 'সোনার বাংলা এক্সপ্রেস',
+    travelDate: plus3,
+    fromStationId: 'dhaka-kamalapur',
+    toStationId: 'chattogram',
+    fromStationNameEn: 'Dhaka Kamalapur',
+    toStationNameEn: 'Chattogram',
+    fromStationNameBn: 'ঢাকা কমলাপুর',
+    toStationNameBn: 'চট্টগ্রাম',
+    coachCode: 'GA',
+    coachClass: 'S_CHAIR',
+    seats: ['GA-15'],
+    passengers: [
+      { name: 'Md. Tariqul Islam', nidLast4: '7482', mobile: '01712345678', seatNumber: 'GA-15', passengerType: 'ADULT' },
+    ],
+    totalFare: 405,
+    vat: 0,
+    status: 'CONFIRMED',
+    paymentId: 'NAGAD_DEMO_788B',
+    createdAt: Date.now() - 7200 * 1000,
+  });
+
+  // 2 Past Completed Journeys
+  localTicketStore.set('BDPAST709', {
+    pnr: 'BDPAST709',
+    userId: 'user_citizen_01',
+    trainId: 'parabat-express-709-710',
+    trainNumber: '709',
+    trainNameEn: 'Parabat Express',
+    trainNameBn: 'পারাবত এক্সপ্রেস',
+    travelDate: minus5,
+    fromStationId: 'dhaka-kamalapur',
+    toStationId: 'sylhet',
+    fromStationNameEn: 'Dhaka Kamalapur',
+    toStationNameEn: 'Sylhet',
+    fromStationNameBn: 'ঢাকা কমলাপুর',
+    toStationNameBn: 'সিলেট',
+    coachCode: 'GA',
+    coachClass: 'S_CHAIR',
+    seats: ['GA-04'],
+    passengers: [
+      { name: 'Md. Tariqul Islam', nidLast4: '7482', mobile: '01712345678', seatNumber: 'GA-04', passengerType: 'ADULT' },
+    ],
+    totalFare: 375,
+    vat: 0,
+    status: 'CONFIRMED',
+    paymentId: 'ROCKET_DEMO_709',
+    createdAt: Date.now() - 5 * 86400 * 1000,
+  });
+
+  localTicketStore.set('BDPAST813', {
+    pnr: 'BDPAST813',
+    userId: 'user_citizen_01',
+    trainId: 'coxs-bazar-express-813-814',
+    trainNumber: '813',
+    trainNameEn: "Cox's Bazar Express",
+    trainNameBn: 'কক্সবাজার এক্সপ্রেস',
+    travelDate: minus14,
+    fromStationId: 'dhaka-kamalapur',
+    toStationId: 'coxs-bazar',
+    fromStationNameEn: 'Dhaka Kamalapur',
+    toStationNameEn: "Cox's Bazar",
+    fromStationNameBn: 'ঢাকা কমলাপুর',
+    toStationNameBn: 'কক্সবাজার',
+    coachCode: 'KA',
+    coachClass: 'AC_B',
+    seats: ['KA-08'],
+    passengers: [
+      { name: 'Md. Tariqul Islam', nidLast4: '7482', mobile: '01712345678', seatNumber: 'KA-08', passengerType: 'ADULT' },
+    ],
+    totalFare: 1338,
+    vat: 168,
+    beddingCharge: 50,
+    status: 'CONFIRMED',
+    paymentId: 'SSL_DEMO_813',
+    createdAt: Date.now() - 14 * 86400 * 1000,
+  });
+
+  // 1 Cancelled Ticket with Settled Refund
+  localTicketStore.set('BDCANC742', {
+    pnr: 'BDCANC742',
+    userId: 'user_citizen_01',
+    trainId: 'turna-express-741-742',
+    trainNumber: '742',
+    trainNameEn: 'Turna Express',
+    trainNameBn: 'তূর্ণা এক্সপ্রেস',
+    travelDate: plus2,
+    fromStationId: 'dhaka-kamalapur',
+    toStationId: 'chattogram',
+    fromStationNameEn: 'Dhaka Kamalapur',
+    toStationNameEn: 'Chattogram',
+    fromStationNameBn: 'ঢাকা কমলাপুর',
+    toStationNameBn: 'চট্টগ্রাম',
+    coachCode: 'CHA',
+    coachClass: 'SNIGDHA',
+    seats: ['CHA-21'],
+    passengers: [
+      { name: 'Md. Tariqul Islam', nidLast4: '7482', mobile: '01712345678', seatNumber: 'CHA-21', passengerType: 'ADULT' },
+    ],
+    totalFare: 851,
+    vat: 111,
+    status: 'CANCELLED',
+    refundTrxId: 'REFUND_DEMO_742',
+    refundReason: 'Cancelled >24h before departure (25% deduction)',
+    createdAt: Date.now() - 2 * 86400 * 1000,
+  });
+
+  localWalletLedger.push({
+    id: 'WLT_DEMO_742',
+    pnr: 'BDCANC742',
+    refundTrxId: 'REFUND_DEMO_742',
+    amount: 638,
+    deductionAmount: 213,
+    reasonEn: 'Cancelled >24h before departure (25% deduction)',
+    reasonBn: 'যাত্রার ২৪ ঘণ্টার বেশি আগে বাতিল (২৫% কর্তন)',
+    createdAt: Date.now() - 1800 * 1000,
+  });
+
+  localDemoInbox.push(
+    {
+      id: 'MSG_DEMO_01',
+      channel: 'EMAIL',
+      recipient: 'tariqul.demo@bangladesh.gov.bd',
+      subjectEn: 'Ticket Confirmed — PNR BDUP702A',
+      subjectBn: 'টিকিট নিশ্চিত হয়েছে — PNR BDUP702A',
+      bodyEn: `Your demo ticket for Suborno Express (${tomorrow}, Seats: CHA-12, CHA-13) is confirmed. Total paid: BDT 1,702.`,
+      bodyBn: `সুবর্ণ এক্সপ্রেস (${tomorrow}, আসন: CHA-12, CHA-13) এর ডেমো টিকিট নিশ্চিত হয়েছে। মোট পরিশোধ: ৳১,৭০২।`,
+      pnr: 'BDUP702A',
+      createdAt: Date.now() - 3600 * 1000,
+    },
+    {
+      id: 'MSG_DEMO_02',
+      channel: 'SMS',
+      recipient: '01712345678',
+      subjectEn: 'Ticket Cancelled — Refund ৳638',
+      subjectBn: 'টিকিট বাতিল — রিফান্ড ৳৬৩৮',
+      bodyEn: 'PNR BDCANC742 cancelled. Refund of BDT 638 credited to Demo Wallet (Trx: REFUND_DEMO_742).',
+      bodyBn: 'PNR BDCANC742 বাতিল হয়েছে। ৳৬৩৮ ডেমো ওয়ালেটে ফেরত দেওয়া হয়েছে (Trx: REFUND_DEMO_742)।',
+      pnr: 'BDCANC742',
+      createdAt: Date.now() - 1800 * 1000,
+    }
+  );
+
+  localAuditLogs.push(
+    { id: 'AUD_DEMO_1', action: 'PAYMENT_SUCCESS', actor: 'PASSENGER', pnr: 'BDUP702A', detail: 'Confirmed Suborno Express (702) via BKASH_DEMO_702A', timestamp: Date.now() - 3600 * 1000 },
+    { id: 'AUD_DEMO_2', action: 'HOLD', actor: 'TICKET_COUNTER', pnr: 'BDPOS901', detail: 'Station Counter POS issued 2 seats at Dhaka Kamalapur (৳1,702)', timestamp: Date.now() - 2800 * 1000 },
+    { id: 'AUD_DEMO_3', action: 'SCAN_VALID', actor: 'TICKET_CHECKER', pnr: 'BDUP702A', detail: 'TTE verified boarding pass QR for seat CHA-12 (VALID)', timestamp: Date.now() - 2100 * 1000 },
+    { id: 'AUD_DEMO_4', action: 'SCAN_REPLAY', actor: 'TICKET_CHECKER', pnr: 'BDUP702A', detail: 'Blocked duplicate screenshot QR replay attempt on seat CHA-12', timestamp: Date.now() - 2000 * 1000 },
+    { id: 'AUD_DEMO_5', action: 'REFUND_CANCEL', actor: 'FINANCE_AUDITOR', pnr: 'BDCANC742', detail: 'Settled ৳638 refund to Demo Wallet (REFUND_DEMO_742)', timestamp: Date.now() - 1800 * 1000 }
+  );
+}
+
 if (isDemoEnv) {
   // Initialize Demo Staff Accounts
   for (const staff of DEMO_STAFF_USERS) {
     localStaffStore.set(staff.username, staff);
   }
 
-  // Initialize Default Verified Citizen
+  // Initialize Default Verified Citizen (Md. Tariqul Islam)
   localUserStore.set('user_citizen_01', {
     id: 'user_citizen_01',
     mobile: '01712345678',
-    email: 'citizen@bangladesh.gov.bd',
-    fullNameEn: 'Kazi Nazrul Islam',
-    fullNameBn: 'কাজী নজরুল ইসলাম',
+    email: 'tariqul.demo@bangladesh.gov.bd',
+    fullNameEn: 'Md. Tariqul Islam',
+    fullNameBn: 'মোঃ তরিকুল ইসলাম',
     isIdentityVerified: 1,
     idType: 'NID',
     idHash: 'NID_HASH_VERIFIED_7482_SECURE',
@@ -365,6 +566,8 @@ if (isDemoEnv) {
     verifiedAt: '2026-11-01 10:00:00',
     createdAt: Date.now(),
   });
+
+  seedRichDemoActivity();
 }
 
 // Seed Initial Media Assets into localMediaStore
@@ -526,18 +729,18 @@ app.get('/api/trains/search', async (c) => {
 
     const rawClasses = isIntercity
       ? [
-          { className: 'AC_B', baseFare: 1120, availableSeats: 16, waitlistCount: 0 },
-          { className: 'AC_S', baseFare: 940, availableSeats: 22, waitlistCount: 0 },
-          { className: 'SNIGDHA', baseFare: 740, availableSeats: 44, waitlistCount: 0 },
-          { className: 'F_BERTH', baseFare: 680, availableSeats: 12, waitlistCount: 2 },
-          { className: 'F_CHAIR', baseFare: 540, availableSeats: 28, waitlistCount: 0 },
-          { className: 'S_CHAIR', baseFare: 405, availableSeats: 110, waitlistCount: 0 },
-          { className: 'SHOVON', baseFare: 285, availableSeats: 64, waitlistCount: 0 },
+          { className: 'AC_B', coachCode: 'KA', baseFare: 1120, totalSeats: 36, waitlistCount: 0 },
+          { className: 'AC_S', coachCode: 'KA', baseFare: 940, totalSeats: 36, waitlistCount: 0 },
+          { className: 'SNIGDHA', coachCode: 'CHA', baseFare: 740, totalSeats: 55, waitlistCount: 0 },
+          { className: 'F_BERTH', coachCode: 'KHA', baseFare: 680, totalSeats: 48, waitlistCount: 2 },
+          { className: 'F_CHAIR', coachCode: 'KHA', baseFare: 540, totalSeats: 55, waitlistCount: 0 },
+          { className: 'S_CHAIR', coachCode: 'GA', baseFare: 405, totalSeats: 60, waitlistCount: 0 },
+          { className: 'SHOVON', coachCode: 'GA', baseFare: 285, totalSeats: 60, waitlistCount: 0 },
         ]
       : [
-          { className: 'S_CHAIR', baseFare: 260, availableSeats: 52, waitlistCount: 0 },
-          { className: 'SHOVON', baseFare: 180, availableSeats: 90, waitlistCount: 0 },
-          { className: 'SHULOV', baseFare: 120, availableSeats: 140, waitlistCount: 0 },
+          { className: 'S_CHAIR', coachCode: 'GA', baseFare: 260, totalSeats: 60, waitlistCount: 0 },
+          { className: 'SHOVON', coachCode: 'GA', baseFare: 180, totalSeats: 60, waitlistCount: 0 },
+          { className: 'SHULOV', coachCode: 'GHA', baseFare: 120, totalSeats: 60, waitlistCount: 0 },
         ];
 
     const coachClasses = rawClasses
@@ -548,6 +751,7 @@ app.get('/api/trains/search', async (c) => {
           coachClass: cc.className,
           passengerType: 'ADULT',
         });
+        const availableSeats = computeDynamicAvailableSeats(train.id, date, cc.coachCode, cc.totalSeats);
         return {
           className: cc.className,
           baseFare: cc.baseFare,
@@ -555,7 +759,7 @@ app.get('/api/trains/search', async (c) => {
           beddingCharge: fareInfo.beddingCharge,
           totalFare: fareInfo.totalFare,
           fare: fareInfo.totalFare,
-          availableSeats: cc.availableSeats,
+          availableSeats,
           waitlistCount: cc.waitlistCount,
         };
       });
@@ -601,15 +805,16 @@ app.get('/api/trains/:trainId/coaches/:coachCode/layout', async (c) => {
   const doIdString = `${trainId}:${travelDate}:${coachCode}`;
 
   let liveSeats: Array<{ seatId: string; status: string; holdExpiresAt?: number | null }> = [];
+  const seedParam = encodeURIComponent(doIdString);
   if (c.env?.COACH_SEAT_DO) {
     const id = c.env.COACH_SEAT_DO.idFromName(doIdString);
     const stub = c.env.COACH_SEAT_DO.get(id);
-    const res = await stub.fetch(`http://do/layout?coachCode=${coachCode}&segmentMask=${segmentMask}`);
+    const res = await stub.fetch(`http://do/layout?coachCode=${coachCode}&segmentMask=${segmentMask}&seedKey=${seedParam}`);
     const data = (await res.json().catch(() => ({}))) as any;
     liveSeats = data.seats || [];
   } else {
     const doInstance = getLocalCoachDO(doIdString);
-    const res = await doInstance.fetch(new Request(`http://do/layout?coachCode=${coachCode}&segmentMask=${segmentMask}`));
+    const res = await doInstance.fetch(new Request(`http://do/layout?coachCode=${coachCode}&segmentMask=${segmentMask}&seedKey=${seedParam}`));
     const data = (await res.json().catch(() => ({}))) as any;
     liveSeats = data.seats || [];
   }
@@ -927,6 +1132,7 @@ const handleHoldRequest = async (c: any) => {
         sessionToken: pnr,
         userHash: userId,
         pnr,
+        seedKey: doIdString,
       }),
     });
     const result = (await doResponse.json()) as any;
@@ -943,6 +1149,7 @@ const handleHoldRequest = async (c: any) => {
         sessionToken: pnr,
         userHash: userId,
         pnr,
+        seedKey: doIdString,
       }),
     });
     const doResponse = await doInstance.fetch(fakeReq);
@@ -1611,6 +1818,36 @@ app.get('/api/bookings/ticket/:pnr/wallet-pass', async (c) => {
   );
 });
 
+// Demo Login & Bookings Aliases
+app.get('/api/auth/demo-login', (c) => {
+  if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
+  const role = c.req.query('role') || 'PASSENGER';
+  const user = localUserStore.get('user_citizen_01');
+  return c.json({ ok: true, role, user });
+});
+
+app.post('/api/auth/demo-login', async (c) => {
+  if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
+  const body = (await c.req.json().catch(() => ({}))) as { role?: string };
+  const role = body.role || 'PASSENGER';
+  const user = localUserStore.get('user_citizen_01');
+  return c.json({ ok: true, role, user });
+});
+
+app.get('/api/coaches/:id/seats', async (c) => {
+  const coachCode = c.req.param('id') || 'GA';
+  const trainId = c.req.query('trainId') || 'suborno-express-701-702';
+  const date = c.req.query('date') || addDaysIso(1);
+  const doIdString = `${trainId}:${date}:${coachCode}`;
+  const doInstance = getLocalCoachDO(doIdString);
+  const res = await doInstance.fetch(new Request(`http://do/layout?coachCode=${coachCode}&segmentMask=15&seedKey=${encodeURIComponent(doIdString)}`));
+  return c.json(await res.json());
+});
+
+app.get('/api/bookings', (c) => {
+  return c.json(Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt));
+});
+
 // User Tickets
 app.get('/api/user/tickets', (c) => {
   return c.json(Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt));
@@ -1743,6 +1980,7 @@ app.post('/api/admin/reset-demo', (c) => {
   trafficControlState.conflictCount = 0;
 
   addAuditLog('DEMO_RESET', 'SUPER_ADMIN', 'Demo database and seat locks reset cleanly');
+  seedRichDemoActivity();
   return c.json({ message: 'Demo data reset successfully' });
 });
 
@@ -1759,6 +1997,7 @@ export default {
       localDemoInbox.length = 0;
       localAuditLogs.length = 0;
       boardedSeatsSet.clear();
+      seedRichDemoActivity();
       addAuditLog('DEMO_RESET', 'CRON_6H', 'Scheduled 6-hour demo inventory reset');
     }
   },
