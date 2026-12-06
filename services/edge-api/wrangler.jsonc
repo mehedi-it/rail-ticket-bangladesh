@@ -10,7 +10,10 @@
     "directory": "../../apps/web-pwa/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": true
+    "run_worker_first": ["/api/*"]
+  },
+  "build": {
+    "command": "pnpm --filter @rail-bd/web-pwa... build"
   },
   "durable_objects": {
     "bindings": [
@@ -33,11 +36,6 @@
       ]
     }
   ],
-  "triggers": {
-    "crons": [
-      "0 */6 * * *"
-    ]
-  },
   "vars": {
     "ENVIRONMENT": "development",
     "PORICHOY_SALT": "BANGLADESH_RAIL_PROD_PEPPER_2026",

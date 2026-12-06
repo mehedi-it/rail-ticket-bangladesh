@@ -63,8 +63,6 @@ export const SeatSelectionPage: React.FC = () => {
     setLoading(true);
     setSelectedSeats([]);
     loadLayout();
-    const timer = setInterval(loadLayout, 5000);
-    return () => clearInterval(timer);
   }, [coachCode, train.trainId, train.travelDate]);
 
   const toggleSeat = (seat: CoachSeatInfo) => {

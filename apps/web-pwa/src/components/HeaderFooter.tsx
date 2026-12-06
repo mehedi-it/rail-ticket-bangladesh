@@ -36,10 +36,8 @@ export const TopHeader: React.FC = () => {
       }
     };
     checkHealth();
-    const timer = setInterval(checkHealth, 10000);
     return () => {
       active = false;
-      clearInterval(timer);
     };
   }, []);
 

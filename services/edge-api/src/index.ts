@@ -688,6 +688,7 @@ app.get('/api/rules', (c) => {
 // 2. Stations & Fleet Search API
 // -----------------------------------------------------------------------------
 app.get('/api/stations', (c) => {
+  c.header('Cache-Control', 'public, max-age=3600');
   return c.json(ALL_STATIONS);
 });
 
@@ -793,6 +794,7 @@ app.get('/api/trains/search', async (c) => {
     };
   });
 
+  c.header('Cache-Control', 'public, max-age=3600');
   return c.json(results);
 });
 
@@ -2049,21 +2051,30 @@ app.post('/api/admin/reset-demo', (c) => {
   return c.json({ message: 'Demo data reset successfully' });
 });
 
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+let lastLazyDemoResetAt = Date.now();
+
+function maybeLazyDemoReset(env?: Env) {
+  if (env?.DEMO_MODE !== 'true') return;
+  const now = Date.now();
+  if (now - lastLazyDemoResetAt < SIX_HOURS_MS) return;
+  lastLazyDemoResetAt = now;
+  inMemoryCoachDoMap.clear();
+  localTicketStore.clear();
+  localPaymentStore.clear();
+  localWalletLedger.length = 0;
+  localDemoInbox.length = 0;
+  localAuditLogs.length = 0;
+  boardedSeatsSet.clear();
+  seedRichDemoActivity();
+  addAuditLog('DEMO_RESET', 'LAZY_6H', 'On-demand 6-hour demo inventory reset');
+}
+
 export { app };
 
 export default {
-  fetch: app.fetch,
-  async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
-    if (env.DEMO_MODE === 'true') {
-      inMemoryCoachDoMap.clear();
-      localTicketStore.clear();
-      localPaymentStore.clear();
-      localWalletLedger.length = 0;
-      localDemoInbox.length = 0;
-      localAuditLogs.length = 0;
-      boardedSeatsSet.clear();
-      seedRichDemoActivity();
-      addAuditLog('DEMO_RESET', 'CRON_6H', 'Scheduled 6-hour demo inventory reset');
-    }
+  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    maybeLazyDemoReset(env);
+    return app.fetch(request, env, ctx);
   },
 };

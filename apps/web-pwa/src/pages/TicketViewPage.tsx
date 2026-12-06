@@ -29,8 +29,6 @@ export const TicketViewPage: React.FC = () => {
 
   useEffect(() => {
     loadTicket();
-    const interval = setInterval(loadTicket, 30000);
-    return () => clearInterval(interval);
   }, [pnr]);
 
   const handleWalletPass = () => {
