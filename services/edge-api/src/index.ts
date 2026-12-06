@@ -46,6 +46,7 @@ export interface Env {
   KV_CACHE: KVNamespace;
   KV_NID_QUOTA: KVNamespace;
   TICKETS_BUCKET?: R2Bucket;
+  ASSETS?: Fetcher;
   ENVIRONMENT: string;
   PORICHOY_SALT: string;
   CORS_ORIGINS?: string;
@@ -104,8 +105,11 @@ app.use(
   })
 );
 
-// Global JSON 404 handler with CORS
-app.notFound((c) => {
+// Global JSON 404 handler with CORS (or delegate non-API routes to Cloudflare Static Assets)
+app.notFound(async (c) => {
+  if (!c.req.path.startsWith('/api/') && c.env?.ASSETS) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
   applyCorsHeaders(c);
   return c.json(
     {
