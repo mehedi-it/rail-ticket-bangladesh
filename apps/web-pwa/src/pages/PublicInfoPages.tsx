@@ -329,44 +329,73 @@ export const DemoInboxPage: React.FC = () => {
 export const LoginPage: React.FC = () => {
   const { lang } = useI18n();
   const navigate = useNavigate();
+  const [loggedInRole, setLoggedInRole] = useState<string>('');
 
-  const handleOneClickCitizen = () => {
+  const demoRoles = [
+    { role: 'PASSENGER', nameBn: 'যাত্রী (কাজী নজরুল ইসলাম)', nameEn: 'Passenger (Kazi Nazrul Islam)', username: 'citizen_01', route: '/dashboard' },
+    { role: 'SUPER_ADMIN', nameBn: 'সুপার অ্যাডমিন', nameEn: 'Super Admin', username: 'superadmin', route: '/dashboard' },
+    { role: 'SYSTEM_ADMIN', nameBn: 'সিস্টেম অ্যাডমিন', nameEn: 'System Admin', username: 'sysadmin', route: '/dashboard' },
+    { role: 'ZONE_ADMIN', nameBn: 'জোন অ্যাডমিন', nameEn: 'Zone Admin', username: 'zoneadmin_east', route: '/dashboard' },
+    { role: 'STATION_ADMIN', nameBn: 'স্টেশন অ্যাডমিন', nameEn: 'Station Admin', username: 'station_dhaka', route: '/dashboard' },
+    { role: 'TICKET_COUNTER', nameBn: 'টিকিট কাউন্টার (POS)', nameEn: 'Ticket Counter (POS)', username: 'counter_kamalapur_01', route: '/dashboard' },
+    { role: 'TICKET_CHECKER', nameBn: 'টিটিই পরিদর্শক', nameEn: 'TTE Ticket Checker', username: 'tte_suborno_01', route: '/dashboard' },
+    { role: 'FINANCE_AUDITOR', nameBn: 'ফাইন্যান্স অডিটর', nameEn: 'Finance Auditor', username: 'auditor_hq', route: '/dashboard' },
+  ];
+
+  const handleOneClickRole = (item: (typeof demoRoles)[number]) => {
     localStorage.setItem(
       'rail_bd_citizen',
       JSON.stringify({
-        id: 'user_citizen_01',
-        fullNameEn: 'Kazi Nazrul Islam',
-        fullNameBn: 'কাজী নজরুল ইসলাম',
+        id: item.role === 'PASSENGER' ? 'user_citizen_01' : `staff_${item.username}`,
+        fullNameEn: item.nameEn,
+        fullNameBn: item.nameBn,
         idLast4: '7482',
         mobile: '01712345678',
+        role: item.role,
         isIdentityVerified: 1,
       })
     );
-    navigate('/dashboard');
+    localStorage.setItem('rail_bd_demo_role', item.role);
+    setLoggedInRole(item.role);
+    navigate(item.route);
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-12">
+    <div className="max-w-2xl mx-auto px-4 py-12">
       <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-5">
         <div className="text-center space-y-1">
           <ShieldCheck className="w-10 h-10 text-[#006A4E] mx-auto" aria-hidden="true" />
           <h1 className="text-2xl font-bold text-gray-900">
-            {lang === 'bn' ? 'ডেমো নাগরিক লগইন' : 'Demo Citizen Login'}
+            {lang === 'bn' ? 'এক-ক্লিক ডেমো লগইন (সকল রোল)' : 'One-Click Demo Login (All 8 Roles)'}
           </h1>
           <p className="text-sm text-gray-600">
             {lang === 'bn'
-              ? 'কোনো ওটিপি ছাড়াই এক ক্লিকে ডেমো অ্যাকাউন্টে প্রবেশ করুন।'
-              : 'Sign in with one click (no OTP required in demo mode).'}
+              ? 'কোনো ওটিপি বা পাসওয়ার্ড ছাড়াই যেকোনো রোলে এক ক্লিকে প্রবেশ করুন।'
+              : 'Click any role below to sign in immediately (no OTP or password required in demo mode).'}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOneClickCitizen}
-          className="w-full py-3 bg-[#006A4E] hover:bg-[#00523C] text-white font-bold rounded-xl"
-        >
-          {lang === 'bn' ? 'এক-ক্লিক ডেমো লগইন (কাজী নজরুল ইসলাম)' : 'One-Click Demo Login (Verified Citizen)'}
-        </button>
+        {loggedInRole && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm font-bold text-emerald-800 text-center">
+            {lang === 'bn' ? `লগইন সফল: ${loggedInRole}` : `Signed in as ${loggedInRole}`}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {demoRoles.map((item) => (
+            <button
+              key={item.role}
+              type="button"
+              onClick={() => handleOneClickRole(item)}
+              className="p-3.5 text-left border border-gray-200 hover:border-[#006A4E] hover:bg-[#ECFDF5] rounded-xl transition-colors flex flex-col gap-1"
+            >
+              <span className="text-xs font-bold text-[#006A4E]">{item.role}</span>
+              <span className="text-sm font-bold text-gray-900">
+                {lang === 'bn' ? item.nameBn : item.nameEn}
+              </span>
+            </button>
+          ))}
+        </div>
 
         <div className="text-center text-sm text-gray-600 pt-2 border-t border-gray-100">
           {lang === 'bn' ? 'নতুন নাগরিক?' : 'New citizen?'}{' '}
