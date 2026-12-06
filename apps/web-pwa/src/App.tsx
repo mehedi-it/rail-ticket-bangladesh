@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { I18nProvider, useI18n } from './i18n';
+import { AuthProvider, useAuth, STAFF_ADMIN_ROLES, getDashboardRouteForRole } from './auth';
 import { TopHeader, Footer } from './components/HeaderFooter';
 import { ServerSetupPage } from './components/ServerSetupPage';
 import { isNativeApp, getStoredApiUrl } from '@rail-bd/core-rules';
@@ -21,6 +22,30 @@ const HelpPage = lazy(() => import('./pages/PublicInfoPages').then((m) => ({ def
 const ContactPage = lazy(() => import('./pages/PublicInfoPages').then((m) => ({ default: m.ContactPage })));
 const DemoInboxPage = lazy(() => import('./pages/PublicInfoPages').then((m) => ({ default: m.DemoInboxPage })));
 const LoginPage = lazy(() => import('./pages/PublicInfoPages').then((m) => ({ default: m.LoginPage })));
+const AdminConsoleApp = lazy(() => import('../../admin-console/src/App').then((m) => ({ default: m.App })));
+const InspectorApp = lazy(() => import('../../inspector-app/src/App').then((m) => ({ default: m.App })));
+
+const RoleGuard: React.FC<{ allowedRoles: readonly string[]; children: React.ReactElement }> = ({
+  allowedRoles,
+  children,
+}) => {
+  const { activeRole } = useAuth();
+  if (!activeRole) {
+    return <Navigate to="/login" replace />;
+  }
+  if (!allowedRoles.includes(activeRole)) {
+    return <Navigate to={getDashboardRouteForRole(activeRole)} replace />;
+  }
+  return children;
+};
+
+const PassengerDashboardRoute: React.FC = () => {
+  const { activeRole } = useAuth();
+  if (activeRole && activeRole !== 'PASSENGER') {
+    return <Navigate to={getDashboardRouteForRole(activeRole)} replace />;
+  }
+  return <DashboardPage />;
+};
 
 const RouteFallback: React.FC = () => {
   const { t } = useI18n();
@@ -38,39 +63,57 @@ export const App: React.FC = () => {
 
   return (
     <I18nProvider>
-      {shouldShowSetup && !setupComplete ? (
-        <ServerSetupPage onComplete={() => setSetupComplete(true)} />
-      ) : (
-        <BrowserRouter>
-          <div className="min-h-screen flex flex-col bg-white text-gray-900">
-            <TopHeader />
-            <main className="flex-1">
-              <Suspense fallback={<RouteFallback />}>
-                <Routes>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/search" element={<SearchResultsPage />} />
-                  <Route path="/book/seats" element={<SeatSelectionPage />} />
-                  <Route path="/book/passengers" element={<PassengerVerificationPage />} />
-                  <Route path="/book/checkout" element={<CheckoutPage />} />
-                  <Route path="/ticket/:pnr" element={<TicketViewPage />} />
-                  <Route path="/dashboard" element={<DashboardPage />} />
-                  <Route path="/verify" element={<VerifyTicketPage />} />
-                  <Route path="/refund" element={<RefundPage />} />
-                  <Route path="/notices" element={<NoticesPage />} />
-                  <Route path="/help" element={<HelpPage />} />
-                  <Route path="/contact" element={<ContactPage />} />
-                  <Route path="/inbox" element={<DemoInboxPage />} />
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegistrationPage />} />
-                  <Route path="/waiting-room" element={<WaitingRoomPage />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </Suspense>
-            </main>
-            <Footer />
-          </div>
-        </BrowserRouter>
-      )}
+      <AuthProvider>
+        {shouldShowSetup && !setupComplete ? (
+          <ServerSetupPage onComplete={() => setSetupComplete(true)} />
+        ) : (
+          <BrowserRouter>
+            <div className="min-h-screen flex flex-col bg-white text-gray-900">
+              <TopHeader />
+              <main className="flex-1">
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/search" element={<SearchResultsPage />} />
+                    <Route path="/book/seats" element={<SeatSelectionPage />} />
+                    <Route path="/book/passengers" element={<PassengerVerificationPage />} />
+                    <Route path="/book/checkout" element={<CheckoutPage />} />
+                    <Route path="/ticket/:pnr" element={<TicketViewPage />} />
+                    <Route path="/dashboard" element={<PassengerDashboardRoute />} />
+                    <Route
+                      path="/admin/*"
+                      element={
+                        <RoleGuard allowedRoles={STAFF_ADMIN_ROLES}>
+                          <AdminConsoleApp embedded />
+                        </RoleGuard>
+                      }
+                    />
+                    <Route
+                      path="/inspector/*"
+                      element={
+                        <RoleGuard allowedRoles={['TICKET_CHECKER']}>
+                          <InspectorApp embedded />
+                        </RoleGuard>
+                      }
+                    />
+                    <Route path="/verify" element={<VerifyTicketPage />} />
+                    <Route path="/refund" element={<RefundPage />} />
+                    <Route path="/notices" element={<NoticesPage />} />
+                    <Route path="/help" element={<HelpPage />} />
+                    <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/inbox" element={<DemoInboxPage />} />
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegistrationPage />} />
+                    <Route path="/waiting-room" element={<WaitingRoomPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
+              </main>
+              <Footer />
+            </div>
+          </BrowserRouter>
+        )}
+      </AuthProvider>
     </I18nProvider>
   );
 };

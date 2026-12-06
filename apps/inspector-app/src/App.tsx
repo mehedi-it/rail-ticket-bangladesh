@@ -30,7 +30,7 @@ const INITIAL_MANIFEST: ManifestPassenger[] = [
   { pnr: 'BD814C1928', seatNumber: 'KA-08', coachCode: 'KA', name: 'SABRINA SHARMIN', nidLast4: '8820', fromStation: 'Dhaka Airport', toStation: "Cox's Bazar", checkedIn: true },
 ];
 
-export const App: React.FC = () => {
+export const App: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [activeTab, setActiveTab] = useState<'SCAN' | 'MANIFEST'>('SCAN');
   const [manifest, setManifest] = useState<ManifestPassenger[]>(() => {
     const saved = localStorage.getItem('tte_offline_manifest');
@@ -190,9 +190,9 @@ export const App: React.FC = () => {
             </div>
 
             <a
-              href="http://localhost:3000"
-              target="_blank"
-              rel="noreferrer"
+              href={embedded ? '/' : 'http://localhost:3000'}
+              target={embedded ? undefined : '_blank'}
+              rel={embedded ? undefined : 'noreferrer'}
               className="text-xs font-bold underline opacity-85 hover:opacity-100"
             >
               Passenger PWA

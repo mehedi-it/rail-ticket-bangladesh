@@ -1822,20 +1822,81 @@ app.get('/api/bookings/ticket/:pnr/wallet-pass', async (c) => {
   );
 });
 
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  PASSENGER: ['SEARCH_TRAINS', 'BOOK_TICKETS', 'VIEW_TICKETS', 'CANCEL_OWN_TICKET', 'VIEW_WALLET'],
+  SUPER_ADMIN: ['ALL_MODULES', 'LOAD_MANAGEMENT', 'STAFF_ROSTER', 'RESET_DEMO', 'COUNTER_POS', 'REFUNDS_AUDIT'],
+  SYSTEM_ADMIN: ['LOAD_MANAGEMENT', 'MEDIA_LIBRARY', 'FLEET_CONFIG', 'AUDIT_LOGS'],
+  ZONE_ADMIN: ['ZONE_OPERATIONS', 'STAFF_ROSTER', 'AUDIT_LOGS'],
+  STATION_ADMIN: ['STATION_COUNTERS', 'PERMISSION_MATRIX', 'AUDIT_LOGS'],
+  TICKET_COUNTER: ['COUNTER_POS', 'THERMAL_RECEIPT', 'SEARCH_TRAINS'],
+  TICKET_CHECKER: ['QR_VERIFY_ONLINE', 'QR_VERIFY_OFFLINE', 'MANIFEST_CHECKIN', 'NFC_SCAN'],
+  FINANCE_AUDITOR: ['REFUNDS_AUDIT', 'AUDIT_LOGS', 'WALLET_LEDGER'],
+};
+
+function buildDemoLoginPayload(roleInput?: string) {
+  const role = (roleInput || 'PASSENGER').toUpperCase();
+  const redirectTo =
+    role === 'TICKET_CHECKER'
+      ? '/inspector'
+      : ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'TICKET_COUNTER', 'FINANCE_AUDITOR'].includes(role)
+      ? '/admin'
+      : '/dashboard';
+
+  const staff = DEMO_STAFF_USERS.find((u) => u.role === role);
+  const citizen = localUserStore.get('user_citizen_01');
+  const permissions = ROLE_PERMISSIONS[role] || ROLE_PERMISSIONS.PASSENGER;
+  const user =
+    role === 'PASSENGER' || !staff
+      ? {
+          ...(citizen || {
+            id: 'user_citizen_01',
+            fullNameEn: 'Md. Tariqul Islam',
+            fullNameBn: 'মোঃ তরিকুল ইসলাম',
+            idLast4: '7482',
+            mobile: '01712345678',
+            isIdentityVerified: 1,
+          }),
+          role: 'PASSENGER',
+          permissions,
+        }
+      : {
+          id: staff.id,
+          username: staff.username,
+          fullNameEn: staff.fullName,
+          fullNameBn: staff.fullName,
+          email: staff.email,
+          role: staff.role,
+          zone: staff.assignedZone,
+          stationId: staff.assignedStationId,
+          isIdentityVerified: 1,
+          permissions,
+        };
+
+  const token = `demo-signed.${btoa(JSON.stringify({ sub: user.id, role, demo: true, iat: Date.now() }))}.edge`;
+  const tickets = Array.from(localTicketStore.values()).sort((a, b) => b.createdAt - a.createdAt);
+
+  return {
+    ok: true,
+    role,
+    redirectTo,
+    token,
+    user,
+    permissions,
+    tickets,
+    refunds: localWalletLedger,
+  };
+}
+
 // Demo Login & Bookings Aliases
 app.get('/api/auth/demo-login', (c) => {
   if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
-  const role = c.req.query('role') || 'PASSENGER';
-  const user = localUserStore.get('user_citizen_01');
-  return c.json({ ok: true, role, user });
+  return c.json(buildDemoLoginPayload(c.req.query('role')));
 });
 
 app.post('/api/auth/demo-login', async (c) => {
   if (!isDemoModeEnabled(c)) return demoDisabledResponse(c);
   const body = (await c.req.json().catch(() => ({}))) as { role?: string };
-  const role = body.role || 'PASSENGER';
-  const user = localUserStore.get('user_citizen_01');
-  return c.json({ ok: true, role, user });
+  return c.json(buildDemoLoginPayload(body.role));
 });
 
 app.get('/api/coaches/:id/seats', async (c) => {

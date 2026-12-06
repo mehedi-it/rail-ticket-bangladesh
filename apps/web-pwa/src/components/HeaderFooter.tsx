@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useI18n } from '../i18n';
+import { useAuth } from '../auth';
 import { DESIGN_TOKENS, getApiBaseUrl } from '@rail-bd/core-rules';
 import { ServerConfigModal } from './ServerConfigModal';
 import { Menu, X, Phone, Mail, User, Globe, Server } from 'lucide-react';
 
 export const TopHeader: React.FC = () => {
   const { lang, toggleLang, t } = useI18n();
+  const { activeRole, isDemoMode, loginWithDemoRole } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [apiStatus, setApiStatus] = useState<'checking' | 'ok' | 'down'>('checking');
   const isNativeShell =
@@ -131,6 +134,48 @@ export const TopHeader: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Demo Quick Role Switcher Bar */}
+      {isDemoMode && (
+        <div
+          data-testid="quick-role-switcher"
+          className="bg-[#004D38] text-white text-xs border-b border-emerald-900/40"
+        >
+          <div className="max-w-[1200px] mx-auto px-4 lg:px-8 py-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-emerald-100">
+              {lang === 'bn' ? 'দ্রুত রোল সুইচার:' : 'Quick Role Switcher:'}{' '}
+              {activeRole ? `(${activeRole})` : ''}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { role: 'PASSENGER', labelBn: 'যাত্রী (/dashboard)', labelEn: 'Passenger (/dashboard)' },
+                  { role: 'SUPER_ADMIN', labelBn: 'অ্যাডমিন (/admin)', labelEn: 'Admin (/admin)' },
+                  { role: 'TICKET_COUNTER', labelBn: 'কাউন্টার POS (/admin)', labelEn: 'Counter POS (/admin)' },
+                  { role: 'TICKET_CHECKER', labelBn: 'টিটিই পরিদর্শক (/inspector)', labelEn: 'TTE Inspector (/inspector)' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.role}
+                  type="button"
+                  data-testid={`quick-switch-${item.role}`}
+                  onClick={async () => {
+                    const res = await loginWithDemoRole(item.role);
+                    navigate(res.route);
+                  }}
+                  className={`px-2.5 py-0.5 rounded font-bold transition-colors ${
+                    activeRole === item.role
+                      ? 'bg-amber-400 text-gray-900'
+                      : 'bg-white/15 hover:bg-white/25 text-white'
+                  }`}
+                >
+                  {lang === 'bn' ? item.labelBn : item.labelEn}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Navigation Bar */}
       <div className="max-w-[1200px] mx-auto px-4 lg:px-8 h-[72px] flex items-center justify-between gap-4">

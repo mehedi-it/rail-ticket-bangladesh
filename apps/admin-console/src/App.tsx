@@ -68,10 +68,20 @@ const ROLE_TOURS: Record<string, { titleBn: string; titleEn: string; descBn: str
 
 type AdminTab = 'COUNTER' | 'MEDIA' | 'STAFF' | 'MATRIX' | 'TRAFFIC' | 'REFUNDS';
 
-export const App: React.FC = () => {
+const ADMIN_CONSOLE_ROLES = ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ZONE_ADMIN', 'STATION_ADMIN', 'TICKET_COUNTER', 'FINANCE_AUDITOR'];
+
+function readInitialAdminRole(): string {
+  try {
+    const stored = localStorage.getItem('active_role') || localStorage.getItem('rail_bd_demo_role');
+    if (stored && ADMIN_CONSOLE_ROLES.includes(stored)) return stored;
+  } catch {}
+  return 'SUPER_ADMIN';
+}
+
+export const App: React.FC<{ embedded?: boolean }> = ({ embedded: _embedded = false }) => {
   const [lang, setLang] = useState<'bn' | 'en'>(() => (localStorage.getItem('rail_bd_lang') === 'en' ? 'en' : 'bn'));
-  const [currentRole, setCurrentRole] = useState<string>('SUPER_ADMIN');
-  const [activeTab, setActiveTab] = useState<AdminTab>('COUNTER');
+  const [currentRole, setCurrentRole] = useState<string>(() => readInitialAdminRole());
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => ROLE_TOURS[readInitialAdminRole()]?.defaultTab || 'COUNTER');
   const [tourDismissed, setTourDismissed] = useState<boolean>(false);
 
   // Live API Data
@@ -123,6 +133,21 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    const syncRole = () => {
+      const next = readInitialAdminRole();
+      setCurrentRole(next);
+      const tour = ROLE_TOURS[next];
+      if (tour) setActiveTab(tour.defaultTab);
+    };
+    window.addEventListener('storage', syncRole);
+    window.addEventListener('rail-bd-auth-changed', syncRole);
+    return () => {
+      window.removeEventListener('storage', syncRole);
+      window.removeEventListener('rail-bd-auth-changed', syncRole);
+    };
+  }, []);
+
+  useEffect(() => {
     loadBackendData();
   }, [currentRole, activeTab]);
 
@@ -131,6 +156,11 @@ export const App: React.FC = () => {
     setTourDismissed(false);
     const tour = ROLE_TOURS[newRole];
     if (tour) setActiveTab(tour.defaultTab);
+    try {
+      localStorage.setItem('active_role', newRole);
+      localStorage.setItem('rail_bd_demo_role', newRole);
+      window.dispatchEvent(new Event('rail-bd-auth-changed'));
+    } catch {}
   };
 
   const handleResetDemo = async () => {

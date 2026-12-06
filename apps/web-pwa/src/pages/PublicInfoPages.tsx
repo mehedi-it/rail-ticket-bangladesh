@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useI18n } from '../i18n';
+import { useAuth, ALL_DEMO_ROLES, getDashboardRouteForRole } from '../auth';
 import { apiClient } from '../api';
 import { DESIGN_TOKENS, PROHIBITED_ITEMS } from '@rail-bd/core-rules';
 import { CheckCircle2, Search, Wallet, Mail, Phone, Bell, HelpCircle, ShieldCheck } from 'lucide-react';
@@ -329,35 +330,22 @@ export const DemoInboxPage: React.FC = () => {
 export const LoginPage: React.FC = () => {
   const { lang } = useI18n();
   const navigate = useNavigate();
-  const [loggedInRole, setLoggedInRole] = useState<string>('');
+  const { loginWithDemoRole, activeRole } = useAuth();
+  const [loadingRole, setLoadingRole] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string>('');
 
-  const demoRoles = [
-    { role: 'PASSENGER', nameBn: 'যাত্রী (মোঃ তরিকুল ইসলাম)', nameEn: 'Passenger (Md. Tariqul Islam)', username: 'citizen_01', route: '/dashboard' },
-    { role: 'SUPER_ADMIN', nameBn: 'সুপার অ্যাডমিন', nameEn: 'Super Admin', username: 'superadmin', route: '/dashboard' },
-    { role: 'SYSTEM_ADMIN', nameBn: 'সিস্টেম অ্যাডমিন', nameEn: 'System Admin', username: 'sysadmin', route: '/dashboard' },
-    { role: 'ZONE_ADMIN', nameBn: 'জোন অ্যাডমিন', nameEn: 'Zone Admin', username: 'zoneadmin_east', route: '/dashboard' },
-    { role: 'STATION_ADMIN', nameBn: 'স্টেশন অ্যাডমিন', nameEn: 'Station Admin', username: 'station_dhaka', route: '/dashboard' },
-    { role: 'TICKET_COUNTER', nameBn: 'টিকিট কাউন্টার (POS)', nameEn: 'Ticket Counter (POS)', username: 'counter_kamalapur_01', route: '/dashboard' },
-    { role: 'TICKET_CHECKER', nameBn: 'টিটিই পরিদর্শক', nameEn: 'TTE Ticket Checker', username: 'tte_suborno_01', route: '/dashboard' },
-    { role: 'FINANCE_AUDITOR', nameBn: 'ফাইন্যান্স অডিটর', nameEn: 'Finance Auditor', username: 'auditor_hq', route: '/dashboard' },
-  ];
-
-  const handleOneClickRole = (item: (typeof demoRoles)[number]) => {
-    localStorage.setItem(
-      'rail_bd_citizen',
-      JSON.stringify({
-        id: item.role === 'PASSENGER' ? 'user_citizen_01' : `staff_${item.username}`,
-        fullNameEn: item.nameEn,
-        fullNameBn: item.nameBn,
-        idLast4: '7482',
-        mobile: '01712345678',
-        role: item.role,
-        isIdentityVerified: 1,
-      })
-    );
-    localStorage.setItem('rail_bd_demo_role', item.role);
-    setLoggedInRole(item.role);
-    navigate(item.route);
+  const handleOneClickRole = async (item: (typeof ALL_DEMO_ROLES)[number]) => {
+    if (loadingRole) return;
+    setLoadingRole(item.role);
+    try {
+      const result = await loginWithDemoRole(item.role);
+      const roleLabel = lang === 'bn' ? item.nameBn : item.nameEn;
+      setToastMsg(`লগইন সফল হয়েছে / Logged in as ${roleLabel}`);
+      const targetRoute = getDashboardRouteForRole(result.role);
+      navigate(targetRoute, { replace: true });
+    } finally {
+      setLoadingRole(null);
+    }
   };
 
   return (
@@ -375,26 +363,42 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        {loggedInRole && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm font-bold text-emerald-800 text-center">
-            {lang === 'bn' ? `লগইন সফল: ${loggedInRole}` : `Signed in as ${loggedInRole}`}
+        {(toastMsg || activeRole) && (
+          <div
+            data-testid="login-toast"
+            className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm font-bold text-emerald-800 text-center"
+          >
+            {toastMsg || (lang === 'bn' ? `বর্তমান সক্রিয় রোল: ${activeRole}` : `Active role: ${activeRole}`)}
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {demoRoles.map((item) => (
-            <button
-              key={item.role}
-              type="button"
-              onClick={() => handleOneClickRole(item)}
-              className="p-3.5 text-left border border-gray-200 hover:border-[#006A4E] hover:bg-[#ECFDF5] rounded-xl transition-colors flex flex-col gap-1"
-            >
-              <span className="text-xs font-bold text-[#006A4E]">{item.role}</span>
-              <span className="text-sm font-bold text-gray-900">
-                {lang === 'bn' ? item.nameBn : item.nameEn}
-              </span>
-            </button>
-          ))}
+          {ALL_DEMO_ROLES.map((item) => {
+            const isLoading = loadingRole === item.role;
+            return (
+              <button
+                key={item.role}
+                type="button"
+                data-testid={`demo-login-${item.role}`}
+                disabled={Boolean(loadingRole)}
+                onClick={() => handleOneClickRole(item)}
+                className="p-3.5 text-left border border-gray-200 hover:border-[#006A4E] hover:bg-[#ECFDF5] disabled:opacity-60 rounded-xl transition-colors flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="text-xs font-bold text-[#006A4E]">{item.role}</span>
+                  <span className="text-[11px] font-semibold text-gray-500">
+                    {isLoading ? (lang === 'bn' ? 'লগইন হচ্ছে...' : 'Signing in...') : item.route}
+                  </span>
+                </div>
+                <span className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                  {isLoading && (
+                    <span className="inline-block w-3.5 h-3.5 border-2 border-[#006A4E] border-t-transparent rounded-full animate-spin" />
+                  )}
+                  <span>{lang === 'bn' ? item.nameBn : item.nameEn}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="text-center text-sm text-gray-600 pt-2 border-t border-gray-100">
